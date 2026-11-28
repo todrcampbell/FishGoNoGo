@@ -361,21 +361,37 @@
   .commentary .species-line:last-child { border-bottom: none; }
   .commentary .species-line .time { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; opacity: 0.85; }
   .commentary .extra-line { margin-top: 8px; }
-  /* Sub-label (2026-09, Tod's call) -- Bite times now also holds Species
-     times underneath it, and Commentary now also holds the Scoring
-     checklist underneath it, both in one dropdown each. This small header
-     marks where the second section starts inside either one, since the
-     dropdown's own <summary> only names the first/primary section. */
+  /* Commentary rework (2026-11, Tod's call) -- replaces the old flowing
+     paragraph + separate Scoring checklist with one flat list, fixed order
+     (Wind/Wave/Rain/Tide/Bite), each line the same icon+bold-label+points+
+     text shape whether or not it carries points. Plain inline flow, not a
+     flex row with a fixed label/points column -- a flex row made wrapped
+     continuation lines hang-indent under the text column, wasting the
+     width the icon/label/points occupied on every line after the first
+     ("delete the indent to save space", Tod's call); this way a wrapped
+     line just runs the full card width like ordinary text. See
+     buildCommentaryHTML/markerLine/buildBiteLine above for how each line
+     is built. */
+  .marker-lines { margin: 8px 0 0 0; }
+  .marker-line { font-size: 13px; line-height: 1.4; margin: 6px 0; color: #cbd5e1; }
+  .marker-line .m-icon { margin-right: 4px; }
+  .marker-line .m-label { font-weight: 700; color: #e5e7eb; margin-right: 6px; }
+  .marker-line .m-pts { font-size: 11.5px; color: #6ee7b7; font-weight: 700; font-variant-numeric: tabular-nums; margin-right: 6px; }
+  .marker-line.no-data { opacity: 0.65; font-style: italic; }
+  /* Sub-label (2026-09, Tod's call) -- Bite times still holds Species
+     times underneath it in one dropdown. This small header marks where the
+     second section starts, since the dropdown's own <summary> only names
+     the first/primary section. No longer used by Commentary (2026-11) --
+     that dropdown is just the one marker-lines list now, no second section
+     of its own. */
   .sub-label {
     font-size: 11px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase;
     color: #9ca3af; margin: 12px 0 4px 0; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.08);
   }
-  /* Border/padding-top removed 2026-09 when this moved inside a <details>
-     (see .commentary-toggle below, which is what the checklist now lives
-     inside) -- the dropdown's own top divider plus the summary line already
-     separate it from the safe-until banner above, so the checklist's own
-     top border was becoming a redundant second line directly under
-     "Commentary". */
+  /* Still used by the "Plan a Crossing" feature's own wind/current checklist
+     (separate markup, not nested in a forecast card's .commentary-toggle) --
+     the per-card Commentary dropdown stopped using this 2026-11, replaced by
+     .marker-line above. */
   .checklist { margin: 8px 0 4px 0; color: #e5e7eb; }
   .check { margin: 5px 0; font-size: 13px; line-height: 1.4; display: flex; align-items: flex-start; gap: 6px; }
   .check .icon { flex-shrink: 0; }
@@ -3365,13 +3381,6 @@ function capitalize(s) {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 }
 
-function joinNatural(list) {
-  if (!list.length) return "";
-  if (list.length === 1) return list[0];
-  if (list.length === 2) return `${list[0]} and ${list[1]}`;
-  return `${list.slice(0, -1).join(", ")}, and ${list[list.length - 1]}`;
-}
-
 function escapeAttr(str) {
   return String(str).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
 }
@@ -3538,10 +3547,10 @@ function buildBiteTimesHTML(moonData, sunRiseMin, sunSetMin) {
 // the same disclaimer twice on one card.
 
 // Rough part-of-day label for a bite window's center time, used by
-// buildConditionsCommentary below to talk about "the evening major window"
-// rather than a bare clock range -- same spirit as the "Dawn"/"Sunset"
-// labels the Wind/Wave checks already use, just with finer bands since a
-// solunar window can fall at any hour, not just dawn or dusk.
+// buildBiteLine below to talk about "the evening major window" rather than
+// a bare clock range -- same spirit as the "Dawn"/"Sunset" labels the
+// Wind/Wave checks already use, just with finer bands since a solunar
+// window can fall at any hour, not just dawn or dusk.
 function timeOfDayLabel(mins) {
   const h = Math.floor(mins / 60) % 24;
   if (h < 5) return "overnight";
@@ -3553,16 +3562,11 @@ function timeOfDayLabel(mins) {
   return "late-night";
 }
 
-/* Builds the "Commentary" dropdown content (2026-09, Tod's call) -- a new,
-   additional dropdown, positioned above Scoring, closed by default. Doesn't
-   touch Scoring/Bite times at all; it's a one-paragraph,
-   advice-style read that ties the day's conditions to its best Major
-   solunar window, generated the same way buildScoringSentence's checklist
-   sentence already was (rank checks by how well they scored, turn the
-   blurbs into natural-language clauses) rather than hand-written per day.
-   Needs moonData, so like Bite times it's patched in once CycleCalcs
-   resolves rather than rendered upfront -- see the loadMoonTimes.then()
-   block in load(). */
+/* The Commentary dropdown's content is built by buildCommentaryHTML further
+   below (2026-11 rework -- see the comment there for the full history).
+   Needs moonData for the Bite line's solunar window, so like Bite times
+   it's patched in once CycleCalcs resolves rather than rendered upfront --
+   see the loadMoonTimes.then() block in load(). */
 /* Water temperature (2026-11, "implement") -- Tod's call was to never show
    this on the card face (it rode on the heading-temp line in early mockups,
    then got pulled per "can we give meaning to the water temp in the
@@ -3614,8 +3618,15 @@ function rainProbabilityNote(weather, dayOffset) {
   const rainDuskMm = precipNear(weather, dayOffset, 18, 1);
   const amountLooksDry = (rainDawnMm ?? 0) < 1 && (rainDuskMm ?? 0) < 1;
 
+  // Worded as a caveat ON the dry read, not a second competing claim
+  // (2026-11, Tod's call: "it says both dry at dawn and 73% chance rain at
+  // dawn") -- "dry" above is the forecast AMOUNT near dawn/dusk, this is the
+  // forecast PROBABILITY at the same two hours; both can be true together
+  // (a high chance of a brief, light shower), but stated back to back with
+  // no connecting logic it used to read as a flat contradiction instead of
+  // two different measurements of the same forecast.
   if (amountLooksDry && maxProb >= RAIN_PROB_ELEVATED_PCT) {
-    return `Totals look light, but there's a ${Math.round(maxProb)}% chance of rain around dawn or dusk — worth packing a jacket just in case.`;
+    return `Still, there's a ${Math.round(maxProb)}% chance of a shower slipping through despite the light totals.`;
   }
   if (!amountLooksDry && maxProb < RAIN_PROB_COINFLIP_PCT) {
     return `That rain isn't a sure thing though — only about a ${Math.round(maxProb)}% chance of it actually hitting.`;
@@ -3677,49 +3688,60 @@ function windDirectionNote(weather, dayOffset) {
   return bucket ? bucket.note : null;
 }
 
-function buildConditionsCommentary(checks, moonData, sunRiseMin, sunSetMin, weather, marine, dayOffset, stormFlag, currentFlag) {
-  const valid = checks.filter(c => c.valid && c.blurb);
-  if (!valid.length) return "Not enough data to summarize today's conditions.";
-
-  const ranked = valid
-    .map(c => ({ ...c, ratio: c.maxScore > 0 ? c.score / c.maxScore : 0 }))
-    .sort((a, b) => b.ratio - a.ratio);
-  const strong = ranked.filter(c => c.ratio >= 0.65).map(c => c.blurb);
-  const soft = ranked.filter(c => c.ratio < 0.65).map(c => c.blurb);
-
-  const openingCore = strong.length ? capitalize(joinNatural(strong)) : capitalize(joinNatural(soft));
-  // Storm-risk / wind-against-current flags (2026-11, "implement") -- woven
-  // into the opening sentence as a trailing clause rather than a separate
-  // sentence, matching the approved mockup; the card-level banner (see
-  // renderCard) already states the flag on its own, so this just ties it
-  // back into the narrative. Storm risk wins when both are true the same
-  // day -- it's the more acute of the two.
-  let flagClause = "";
-  if (stormFlag) flagClause = ", with a storm risk building this afternoon on top of it";
-  else if (currentFlag) flagClause = ", with wind against the current around midday the only thing to watch for";
-
-  let text = `${openingCore}${flagClause}.`;
-  if (strong.length && soft.length) {
-    text += ` ${capitalize(joinNatural(soft))} takes some of the shine off.`;
+/* Commentary rework (2026-11, Tod's call) -- replaces both the old flowing
+   paragraph (buildConditionsCommentary) AND the separate "Scoring" checklist
+   (renderChecklist) that used to sit underneath it in its own dropdown,
+   which were saying the same five checks' worth of information twice: once
+   as prose, once as a bare points list. One flat list now, fixed order
+   (Wind/Wave/Rain/Tide/Bite), each line carrying icon + bold label + points
+   (when scored) + the same blurb text in one place. Arrived at over several
+   rounds with Tod: Risk (storm/wind-against-current) was tried as its own
+   in-commentary subsection and then dropped entirely -- those stay ONLY as
+   the card-level banners above (stormFlagHTML/currentFlagHTML in
+   renderCard), never repeated in here, so there's no second mention to keep
+   in sync. Pressure, water temp and the bite window were tried as separate
+   lines, then as their own "Bite" subheading, then flattened into the list
+   with no subheadings at all, and finally merged into a single "Bite" line
+   that explains how each one actually drives the bite rather than just
+   stating the numbers -- Tide stays its own line despite being the other
+   "fishing" (bite-side) check in bandFor()'s boating/fishing split, since
+   Tod only asked to merge pressure/water/window, not tide. Wind-direction
+   and rain-probability notes, which used to be their own sentences tacked
+   onto the end of the paragraph, now fold into the Wind/Rain lines they're
+   actually about instead of floating separately ("why are the wind, wave,
+   chance or rain etc comments not chucked up and combined" -- Tod's call).
+   UV/fog stay as their own conditional lines (unscored, no equivalent
+   check to fold into), same conditional-only-when-relevant behaviour as
+   before. Wrapped lines run the full card width with no hanging indent
+   ("delete the indent to save space") -- see .marker-line below, plain
+   inline flow rather than a flex row with a fixed label/points column. */
+function markerLine(icon, label, check, extraText) {
+  if (!check.valid) {
+    const detail = check.unavailableText || "no data";
+    return `<div class="marker-line no-data"><span class="m-icon">${icon}</span><span class="m-label">${label}</span><span class="m-text">${capitalize(detail)}.</span></div>`;
   }
+  const pts = `<span class="m-pts">${check.score}/${check.maxScore}</span>`;
+  let text = check.blurb ? `${capitalize(check.blurb)}.` : "";
+  if (extraText) text += ` ${extraText}`;
+  return `<div class="marker-line"><span class="m-icon">${icon}</span><span class="m-label">${label}</span>${pts}<span class="m-text">${text}</span></div>`;
+}
 
-  // Newly-added Open-Meteo data (2026-11, "implement") -- water temp, rain
-  // probability, UV and fog each fold in as their own sentence when they
-  // have something worth saying; water temp always does (when data's
-  // there), the other three are conditional -- see each helper above.
+/* The merged Bite line -- pressure trend (the one scored check of the
+   three), water temp and the solunar bite window, each explaining how it
+   actually drives the bite rather than just stating a number. Always
+   rendered (even with nothing to say) so the list's shape stays
+   predictable -- same reasoning as every other line always appearing. */
+function buildBiteLine(pressCheck, moonData, sunRiseMin, sunSetMin, weather, marine, dayOffset) {
+  const sentences = [];
+  let pts = "";
+  if (pressCheck.valid) {
+    pts = `<span class="m-pts">${pressCheck.score}/${pressCheck.maxScore}</span>`;
+    if (pressCheck.blurb) sentences.push(`${capitalize(pressCheck.blurb)}.`);
+  }
   if (weather && marine && dayOffset != null) {
     const waterNote = waterTempNote(marine, dayOffset);
-    if (waterNote) text += ` ${waterNote}`;
-    const rainNote = rainProbabilityNote(weather, dayOffset);
-    if (rainNote) text += ` ${rainNote}`;
-    const uvText = uvNote(weather, dayOffset);
-    if (uvText) text += ` ${uvText}`;
-    const fogText = fogNote(weather, dayOffset);
-    if (fogText) text += ` ${fogText}`;
-    const windDirText = windDirectionNote(weather, dayOffset);
-    if (windDirText) text += ` ${windDirText}`;
+    if (waterNote) sentences.push(waterNote);
   }
-
   // Each window carries which one of dawn/dusk it actually lines up with (or
   // neither) -- previously this always printed "dawn/dusk" regardless of
   // which one matched (Tod's feedback, 2026-09). Named explicitly when there
@@ -3730,53 +3752,40 @@ function buildConditionsCommentary(checks, moonData, sunRiseMin, sunSetMin, weat
     const aligned = majorsWithAlign.find(w => w.align);
     const pick = aligned || majorsWithAlign[0];
     const alignNote = pick.align ? `, right on ${pick.align},` : "";
-    text += ` The ${timeOfDayLabel(pick.centerMin)} major window (${minutesToClock(pick.startMin)}–${minutesToClock(pick.endMin)})${alignNote} is the one to build the trip around.`;
+    sentences.push(`The ${timeOfDayLabel(pick.centerMin)} major window (${minutesToClock(pick.startMin)}–${minutesToClock(pick.endMin)})${alignNote} is the one to build the trip around.`);
   }
-  return text;
+  const text = sentences.length ? sentences.join(" ") : "No pressure, water temp or bite-window data available.";
+  const cls = sentences.length ? "marker-line" : "marker-line no-data";
+  return `<div class="${cls}"><span class="m-icon">🎣</span><span class="m-label">Bite</span>${pts}<span class="m-text">${text}</span></div>`;
 }
 
-/* Row-by-row checklist -- one line per KPI check, icon + pass/no-data mark +
-   description + points. Restored 2026-09 (Tod's call: "change the section
-   under the graph back to this layout") after a stint as a condensed
-   scoring sentence (buildScoringSentence, below -- kept but unused in case
-   Tod wants to switch back again). ✓ marks a check that had data at all
-   (even a low-scoring one, like a tide turn far from dawn/dusk); a dash
-   marks one with no data, or wave height when the "not on open bay"
-   preference is on, using unavailableText instead of "no data" for that
-   case specifically. */
-function renderChecklist(checks) {
-  const rows = checks.map(c => {
-    const mark = c.valid ? "✓" : "–";
-    const detail = c.valid ? `${c.score}/${c.maxScore} pts` : (c.unavailableText || "no data");
-    return `<div class="check${c.valid ? "" : " no-data"}"><span class="icon">${c.icon}</span><span>${mark} ${c.name} — ${detail}</span></div>`;
-  }).join("");
-  return `<div class="checklist">${rows}</div>`;
-}
+function buildCommentaryHTML(checks, moonData, sunRiseMin, sunSetMin, weather, marine, dayOffset) {
+  const [windCheck, waveCheck, tideCheck, pressCheck, rainCheck] = checks;
+  const hasWeatherDay = !!(weather && dayOffset != null);
 
-/* Condensed scoring line -- replaces the old row-by-row checklist. Narrates
-   how each check actually scored (reusing the same blurb text the old
-   commentary already had available) rather than reading like a points-lost
-   tally. */
-function buildScoringSentence(checks) {
-  const missing = checks.filter(c => !c.valid);
-  const valid = checks.filter(c => c.valid && c.blurb);
-  if (!valid.length) return "Not enough data to describe how today scored.";
+  const lines = [];
+  lines.push(markerLine("💨", "Wind", windCheck, hasWeatherDay ? windDirectionNote(weather, dayOffset) : null));
+  lines.push(markerLine("🌊", "Wave", waveCheck, null));
+  lines.push(markerLine("🌧️", "Rain", rainCheck, hasWeatherDay ? rainProbabilityNote(weather, dayOffset) : null));
+  lines.push(markerLine("🕐", "Tide", tideCheck, null));
+  lines.push(buildBiteLine(pressCheck, moonData, sunRiseMin, sunSetMin, weather, marine, dayOffset));
 
-  const ranked = valid
-    .map(c => ({ ...c, ratio: c.maxScore > 0 ? c.score / c.maxScore : 0 }))
-    .sort((a, b) => b.ratio - a.ratio);
-  const strong = ranked.filter(c => c.ratio >= 0.65);
-  const soft = ranked.filter(c => c.ratio < 0.65);
-  const missingNote = missing.length ? ` (${missing.map(c => c.icon).join(" ")} data unavailable.)` : "";
+  // UV/fog have no scored check of their own to fold into, so they stay as
+  // their own conditional lines -- same "only when there's something worth
+  // flagging" behaviour as before, just in the same icon+label+text format
+  // as every other line instead of a sentence tacked onto a paragraph.
+  if (hasWeatherDay) {
+    const uvText = uvNote(weather, dayOffset);
+    if (uvText) lines.push(`<div class="marker-line"><span class="m-icon">🔆</span><span class="m-label">UV</span><span class="m-text">${uvText}</span></div>`);
+    const fogText = fogNote(weather, dayOffset);
+    if (fogText) lines.push(`<div class="marker-line"><span class="m-icon">🌫️</span><span class="m-label">Fog</span><span class="m-text">${fogText}</span></div>`);
+  }
 
-  let text = "";
-  if (strong.length) text += `${capitalize(joinNatural(strong.map(c => c.blurb)))}.`;
-  if (soft.length) text += ` ${capitalize(joinNatural(soft.map(c => c.blurb)))} pulled the day back a little.`;
-  return (text.trim() || "Every check came in around average today.") + missingNote;
+  return `<div class="marker-lines">${lines.join("")}</div>`;
 }
 
 function renderCard(dateStr, result, extraClass, headingHTML, locationName, dayLabel) {
-  const { status, score, tideTimes, safeUntil, windSparkSVG, tempMax, tempMin, looksRainy, scoringSentence, stormFlag, currentFlag } = result;
+  const { status, score, tideTimes, safeUntil, windSparkSVG, tempMax, tempMin, looksRainy, stormFlag, currentFlag } = result;
   // Share data lives on the pill itself (data-share, JSON) rather than a
   // separate button -- see buildShareText/shareCard. NO-DATA days have
   // nothing worth sharing, so the pill stays inert for those.
@@ -3791,26 +3800,24 @@ function renderCard(dateStr, result, extraClass, headingHTML, locationName, dayL
   // Storm risk / wind-against-current (2026-11, "implement") -- card-level
   // safety/caution banners, positioned after tide times and before
   // "safe until", matching the approved mockup. CAPE is never named to the
-  // user (Tod's call); this is also echoed as a clause in the Commentary
-  // paragraph itself (see buildConditionsCommentary) so the narrative ties
-  // back to it instead of leaving the banner to speak entirely alone.
+  // user (Tod's call). Storm risk / wind-against-current stay ONLY as this
+  // banner (2026-11, Tod's call: "leave storm risk at top. delete risk
+  // subsection in commentary") -- no longer echoed inside Commentary below,
+  // so there's exactly one place each flag is stated, not two to keep in
+  // sync.
   const stormFlagHTML = stormFlag ? `<div class="storm-flag">⚡ Storm risk building this afternoon</div>` : "";
   const currentFlagHTML = currentFlag ? `<div class="current-flag">🌊 Wind against current around midday — expect steeper chop</div>` : "";
-  // Commentary + Scoring, one dropdown (2026-09, Tod's call) -- previously
-  // two separate dropdowns stacked here; folded into one so the narrative
-  // paragraph and the row-by-row checklist that backs it up live together,
-  // named "Commentary" for the dropdown as a whole (Tod's call, not
-  // "Scoring" -- the paragraph is the headline, the checklist is supporting
-  // detail under its own .sub-label). Closed by default, same as before.
-  // The paragraph depends on the CycleCalcs moon lookup, so it starts on
-  // this placeholder and gets patched in place once that day's lookup
-  // resolves (see load()); the checklist is ready immediately and never
-  // changes after that.
+  // Commentary (2026-11, Tod's call) -- previously a flowing paragraph plus
+  // a separate "Scoring" checklist stacked underneath it, the same five
+  // checks' worth of information said twice (once as prose, once as bare
+  // points). Reworked into one flat list -- see buildCommentaryHTML. The
+  // list depends on the CycleCalcs moon lookup (for the Bite line's solunar
+  // window), so it starts on this placeholder and gets patched in place
+  // once that day's lookup resolves (see load()).
   const commentaryDetailsHTML = `
       <details class="commentary-toggle" id="commentaryToggle-${dateStr}">
         <summary>Commentary</summary>
         <div class="commentary">Loading…</div>
-        ${scoringSentence ? `<div class="sub-label">Scoring</div>${scoringSentence}` : ""}
       </details>`;
   // Calendar date dropped from the visible card (2026-09, Tod's call) --
   // the heading above already names the day (Today/a weekday), and the
@@ -3904,7 +3911,6 @@ function renderWeatherMarineInto(weather, marine, lat, lon, name, loadId, gaugeN
   for (let i = 0; i <= 7; i++) {
     const date = weather.daily.time[i];
     const r = computeDayScore(weather, marine, qldPoints, i, locationGroup);
-    r.scoringSentence = renderChecklist(r.checks);
     dayResults.push({ i, date, r });
   }
 
@@ -3966,7 +3972,7 @@ function renderWeatherMarineInto(weather, marine, lat, lon, name, loadId, gaugeN
       const commentaryDetails = document.getElementById(`commentaryToggle-${date}`);
       if (commentaryDetails) {
         const body = commentaryDetails.querySelector(".commentary");
-        if (body) body.textContent = buildConditionsCommentary(r.checks, moonData, sunRiseMin, sunSetMin, weather, marine, i, r.stormFlag, r.currentFlag);
+        if (body) body.innerHTML = buildCommentaryHTML(r.checks, moonData, sunRiseMin, sunSetMin, weather, marine, i);
       }
     });
   });
