@@ -3730,13 +3730,26 @@ function markerLine(icon, label, check, extraText) {
    three), water temp and the solunar bite window, each explaining how it
    actually drives the bite rather than just stating a number. Always
    rendered (even with nothing to say) so the list's shape stays
-   predictable -- same reasoning as every other line always appearing. */
+   predictable -- same reasoning as every other line always appearing.
+   When pressure itself has no data (common for "Today" specifically --
+   its 12-hours-earlier reading often isn't in the fetch window yet), say
+   so explicitly rather than just dropping its points silently -- every
+   other check clearly shows "No data." when it's missing, and before this
+   line existed Pressure had its own row that did the same. Merging it into
+   Bite must not make that invalidity invisible just because water temp or
+   the bite window still have something to say ("the point maximums dont
+   add to 100" -- Tod's call: this is why -- the top score is still a
+   percentage of whatever had data, same as always, but a line with no
+   visible explanation for its missing points reads as the numbers not
+   adding up). */
 function buildBiteLine(pressCheck, moonData, sunRiseMin, sunSetMin, weather, marine, dayOffset) {
   const sentences = [];
   let pts = "";
   if (pressCheck.valid) {
     pts = `<span class="m-pts">${pressCheck.score}/${pressCheck.maxScore}</span>`;
     if (pressCheck.blurb) sentences.push(`${capitalize(pressCheck.blurb)}.`);
+  } else {
+    sentences.push("No pressure data for today yet.");
   }
   if (weather && marine && dayOffset != null) {
     const waterNote = waterTempNote(marine, dayOffset);
