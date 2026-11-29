@@ -3704,15 +3704,54 @@ function rainProbabilityNote(weather, dayOffset) {
 /* Daily total + probability (2026-11, Tod's call: "It keeps the comment
    about dawn and adds daily total and possibly" -- i.e. the existing
    rain-at-dawn/dusk blurb above stays exactly as worded, and this appends a
-   separate clause stating the day's overall total and chance of rain, on
-   any day that isn't the fully-dry tier. Deliberately independent
-   recomputation of the fully-dry check (same pattern as dayLooksRainy
-   above) rather than matching rainCheck's blurb text, so this doesn't
-   silently break if that wording changes later. Mocked and approved
-   (rain_total_prob_mockup.html, scenarios A-D) before implementing --
-   note scenario B repeats a figure the dawn/dusk blurb already states;
-   that's expected, per Tod's call to just append rather than restructure. */
+   separate clause stating the day's overall total and chance of rain.
+   Originally gated to skip "fully dry" days (mocked and approved,
+   rain_total_prob_mockup.html, scenarios A-D) -- but that meant a day
+   reading "dry at both dawn and dusk, 70% chance of a shower" never stated
+   an actual number, just rainProbabilityNote's vague "despite the light
+   totals" wording. Un-gated 2026-11-29 per Tod's explicit, repeated ask:
+   "I always want to know how much rain is forecast for a day." Now always
+   appends, every day, whenever either figure is available -- no more
+   independent dry/wet recomputation needed since there's no tier to gate
+   on. */
 function rainTotalProbNote(weather, dayOffset) {
+  const dailyTotal = weather?.daily?.precipitation_sum?.[dayOffset] ?? null;
+  const prob = weather?.daily?.precipitation_probability_max?.[dayOffset];
+  if (dailyTotal == null && prob == null) return null;
+  const mmText = dailyTotal != null ? `~${dailyTotal.toFixed(0)}mm` : "an unknown amount";
+  const probText = prob != null ? `${Math.round(prob)}% chance of rain` : "an unknown chance of rain";
+  return `Total for the day: ${mmText}, ${probText}.`;
+}
+
+/* Rain commentary restructure (2026-11-29, Tod's call -- the two percentages
+   sitting in separate trailing sentences ("70% chance... despite the light
+   totals. Total for the day: ~1mm, 75% chance of rain.") read as unexplained
+   duplicates. Approved replacement always LEADS with the day-wide total +
+   overall chance (previously last/optional), then folds the dawn/dusk
+   dry/wet read into a second sentence, with the dawn/dusk-specific
+   probability caveat folded into that same sentence as a continuation
+   rather than a third separate one. Confirmed against worked examples for
+   every tier before building. Independent recomputation of the dry/wet
+   tiers (same pattern as rainTotalProbNote's own history above) rather than
+   parsing rainCheck's blurb text, so this doesn't silently break if that
+   wording changes later. Only used in the default "avoid rain" scoring
+   mode -- the opt-in "I don't mind light rain" folklore mode keeps its
+   existing commentary untouched (flagged to Tod, no objection raised); its
+   blurb wording doesn't fit this dry/wet sentence shape. */
+function rainCommentarySentence1(weather, dayOffset) {
+  const dailyTotal = weather?.daily?.precipitation_sum?.[dayOffset] ?? null;
+  const prob = weather?.daily?.precipitation_probability_max?.[dayOffset];
+  if (dailyTotal == null && prob == null) return null;
+  if (dailyTotal != null && prob != null) {
+    return `About ~${dailyTotal.toFixed(0)}mm forecast today with a ${Math.round(prob)}% chance of rain overall.`;
+  }
+  if (dailyTotal != null) {
+    return `About ~${dailyTotal.toFixed(0)}mm forecast today; chance of rain overall wasn't available.`;
+  }
+  return `No clear rain total for today, but a ${Math.round(prob)}% chance of rain overall.`;
+}
+
+function rainCommentarySentence2(weather, dayOffset) {
   const rm = riskMultiplier();
   const rainDawn = precipNear(weather, dayOffset, 6, 1);
   const rainDusk = precipNear(weather, dayOffset, 18, 1);
@@ -3720,14 +3759,80 @@ function rainTotalProbNote(weather, dayOffset) {
   const dawnDry = (rainDawn ?? 0) < 1 * rm;
   const duskDry = (rainDusk ?? 0) < 1 * rm;
   const middayRain = dailyTotal != null && dailyTotal >= 2 * rm && dawnDry && duskDry;
-  const fullyDry = dawnDry && duskDry && !middayRain;
-  if (fullyDry) return null;
 
-  const prob = weather?.daily?.precipitation_probability_max?.[dayOffset];
-  if (dailyTotal == null && prob == null) return null;
-  const mmText = dailyTotal != null ? `~${dailyTotal.toFixed(0)}mm` : "an unknown amount";
-  const probText = prob != null ? `${Math.round(prob)}% chance of rain` : "an unknown chance of rain";
-  return `Total for the day: ${mmText}, ${probText}.`;
+  // Dawn/dusk-specific probability caveat -- same thresholds/inputs as
+  // rainProbabilityNote above, just folded inline here instead of trailing
+  // as its own separate sentence.
+  const dawnIdx = getHourIndexForDay(weather, dayOffset, 6);
+  const duskIdx = getHourIndexForDay(weather, dayOffset, 18);
+  const probs = [];
+  if (dawnIdx != null && weather.hourly.precipitation_probability?.[dawnIdx] != null) probs.push(weather.hourly.precipitation_probability[dawnIdx]);
+  if (duskIdx != null && weather.hourly.precipitation_probability?.[duskIdx] != null) probs.push(weather.hourly.precipitation_probability[duskIdx]);
+  const maxProb = probs.length ? Math.max(...probs) : null;
+  const amountLooksDry = (rainDawn ?? 0) < 1 && (rainDusk ?? 0) < 1;
+
+  let elevatedCaveat = null, lowConfidenceCaveat = null;
+  if (maxProb != null) {
+    if (amountLooksDry && maxProb >= RAIN_PROB_ELEVATED_PCT) elevatedCaveat = Math.round(maxProb);
+    if (!amountLooksDry && maxProb < RAIN_PROB_COINFLIP_PCT) lowConfidenceCaveat = Math.round(maxProb);
+  }
+
+  if (dawnDry && duskDry) {
+    if (!middayRain) {
+      return elevatedCaveat != null
+        ? `Dawn and dusk themselves look dry, but there's still a ${elevatedCaveat}% chance a shower slips through right at one of those windows.`
+        : "Dawn and dusk themselves look dry.";
+    }
+    if (dailyTotal < 10) {
+      return elevatedCaveat != null
+        ? `Dawn and dusk themselves look dry, though ~${dailyTotal.toFixed(0)}mm is expected through the middle of the day — and there's a ${elevatedCaveat}% chance a shower catches one of those windows too.`
+        : `Dawn and dusk themselves look dry, though ~${dailyTotal.toFixed(0)}mm is expected through the middle of the day.`;
+    }
+    if (dailyTotal < 20) {
+      return elevatedCaveat != null
+        ? `Dawn and dusk themselves look dry, though a solid ~${dailyTotal.toFixed(0)}mm soaking is expected through the middle of the day — and there's a ${elevatedCaveat}% chance a shower catches one of those windows too.`
+        : `Dawn and dusk themselves look dry, though a solid ~${dailyTotal.toFixed(0)}mm soaking is expected through the middle of the day.`;
+    }
+    return elevatedCaveat != null
+      ? `Dawn and dusk themselves stay dry, but heavy rain (~${dailyTotal.toFixed(0)}mm) is expected through the middle of the day — and there's a ${elevatedCaveat}% chance a shower catches one of those windows too.`
+      : `Dawn and dusk themselves stay dry, but heavy rain (~${dailyTotal.toFixed(0)}mm) is expected through the middle of the day.`;
+  }
+  if (dawnDry || duskDry) {
+    const wet = dawnDry ? "dusk" : "dawn";
+    return lowConfidenceCaveat != null
+      ? `Rain looks likely at ${wet}, though that's not a sure thing — only about a ${lowConfidenceCaveat}% chance of it actually hitting.`
+      : `Rain looks likely at ${wet}.`;
+  }
+  return lowConfidenceCaveat != null
+    ? `Rain looks likely at both dawn and dusk, though that's not a sure thing — only about a ${lowConfidenceCaveat}% chance of it actually hitting.`
+    : "Rain looks likely at both dawn and dusk.";
+}
+
+/* Builds the whole Rain marker-line div directly (rather than going through
+   the generic markerLine() every other row uses) because this row's text
+   is no longer "blurb-first, extras appended" -- it's two sentences in a
+   specific order, with the first one replacing what used to be the blurb
+   slot entirely. Folklore mode ("I don't mind light rain") is untouched:
+   same markerLine-equivalent shape it always had. */
+function buildRainLine(rainCheck, weather, dayOffset, hasWeatherDay) {
+  if (!rainCheck.valid) {
+    const detail = rainCheck.unavailableText || "no data";
+    return `<div class="marker-line no-data"><span class="m-icon">🌧️</span><span class="m-label">Rain</span><span class="m-text">${capitalize(detail)}.</span></div>`;
+  }
+  const pts = `<span class="m-pts">${rainCheck.score}/${rainCheck.maxScore}</span>`;
+  let text;
+  if (!hasWeatherDay || prefersLightRain()) {
+    text = rainCheck.blurb ? `${capitalize(rainCheck.blurb)}.` : "";
+    if (hasWeatherDay) {
+      const rainExtra = [rainProbabilityNote(weather, dayOffset), rainTotalProbNote(weather, dayOffset)].filter(Boolean).join(" ");
+      if (rainExtra) text += ` ${rainExtra}`;
+    }
+  } else {
+    const s1 = rainCommentarySentence1(weather, dayOffset);
+    const s2 = rainCommentarySentence2(weather, dayOffset);
+    text = [s1, s2].filter(Boolean).join(" ");
+  }
+  return `<div class="marker-line"><span class="m-icon">🌧️</span><span class="m-label">Rain</span>${pts}<span class="m-text">${text}</span></div>`;
 }
 
 /* UV (2026-11, "implement") -- standard WHO/EPA bands, confident enough not
@@ -3875,10 +3980,7 @@ function buildCommentaryHTML(checks, moonData, sunRiseMin, sunSetMin, weather, m
   const lines = [];
   lines.push(markerLine("💨", "Wind", windCheck, hasWeatherDay ? windDirectionNote(weather, dayOffset) : null));
   lines.push(markerLine("🌊", "Wave", waveCheck, null));
-  const rainExtra = hasWeatherDay
-    ? [rainProbabilityNote(weather, dayOffset), rainTotalProbNote(weather, dayOffset)].filter(Boolean).join(" ")
-    : null;
-  lines.push(markerLine("🌧️", "Rain", rainCheck, rainExtra || null));
+  lines.push(buildRainLine(rainCheck, weather, dayOffset, hasWeatherDay));
   lines.push(markerLine("🕐", "Tide", tideCheck, null));
   lines.push(buildBiteLine(pressCheck, moonData, sunRiseMin, sunSetMin, weather, marine, dayOffset));
 
