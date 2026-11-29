@@ -521,8 +521,14 @@
      as more urgent than a disclaimer. Wind-against-current is cautionary
      but less acute, so it sits in the amber family instead. */
   .storm-flag {
-    display: flex; align-items: center; justify-content: center; gap: 6px; text-align: center;
-    background: rgba(248, 113, 113, 0.14); color: #fca5a5;
+    display: flex; align-items: center; gap: 6px;
+    /* Background matched to .rain-cap-flag's amber fill (2026-11, Tod:
+       "look at the 18mm of rain example. use that background for the
+       storm") -- the old red-tinted fill all but disappeared on the red
+       NO-GO card; the amber fill reads clearly against all three card
+       colours (green/orange/red). Text stays red so the two banners are
+       still distinguishable at a glance. */
+    background: rgba(252, 211, 77, 0.14); color: #fca5a5;
     border-radius: 8px; padding: 7px 10px; font-size: 13px; font-weight: 600; margin: 8px 0;
   }
   .current-flag {
@@ -534,7 +540,7 @@
      current-flag: a cap, not an active-danger warning, so it stays one
      notch under storm-flag's red. */
   .rain-cap-flag {
-    display: flex; align-items: center; justify-content: center; gap: 6px; text-align: center;
+    display: flex; align-items: center; gap: 6px;
     background: rgba(252, 211, 77, 0.14); color: #fcd34d;
     border-radius: 8px; padding: 7px 10px; font-size: 13px; font-weight: 600; margin: 8px 0;
   }
@@ -3185,7 +3191,7 @@ async function loadWeather(lat, lon) {
   const url =
     `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
     `&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,surface_pressure,precipitation_probability,visibility` +
-    `&daily=surface_pressure_mean,wind_direction_10m_dominant,precipitation_sum,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,cape_max` +
+    `&daily=surface_pressure_mean,wind_direction_10m_dominant,precipitation_sum,precipitation_probability_max,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,cape_max` +
     `&wind_speed_unit=kmh&timezone=Australia%2FBrisbane&forecast_days=8&past_days=1`;
 
   const json = await (await fetchWithTimeout(url)).json();
@@ -3695,6 +3701,35 @@ function rainProbabilityNote(weather, dayOffset) {
   return null;
 }
 
+/* Daily total + probability (2026-11, Tod's call: "It keeps the comment
+   about dawn and adds daily total and possibly" -- i.e. the existing
+   rain-at-dawn/dusk blurb above stays exactly as worded, and this appends a
+   separate clause stating the day's overall total and chance of rain, on
+   any day that isn't the fully-dry tier. Deliberately independent
+   recomputation of the fully-dry check (same pattern as dayLooksRainy
+   above) rather than matching rainCheck's blurb text, so this doesn't
+   silently break if that wording changes later. Mocked and approved
+   (rain_total_prob_mockup.html, scenarios A-D) before implementing --
+   note scenario B repeats a figure the dawn/dusk blurb already states;
+   that's expected, per Tod's call to just append rather than restructure. */
+function rainTotalProbNote(weather, dayOffset) {
+  const rm = riskMultiplier();
+  const rainDawn = precipNear(weather, dayOffset, 6, 1);
+  const rainDusk = precipNear(weather, dayOffset, 18, 1);
+  const dailyTotal = weather?.daily?.precipitation_sum?.[dayOffset] ?? null;
+  const dawnDry = (rainDawn ?? 0) < 1 * rm;
+  const duskDry = (rainDusk ?? 0) < 1 * rm;
+  const middayRain = dailyTotal != null && dailyTotal >= 2 * rm && dawnDry && duskDry;
+  const fullyDry = dawnDry && duskDry && !middayRain;
+  if (fullyDry) return null;
+
+  const prob = weather?.daily?.precipitation_probability_max?.[dayOffset];
+  if (dailyTotal == null && prob == null) return null;
+  const mmText = dailyTotal != null ? `~${dailyTotal.toFixed(0)}mm` : "an unknown amount";
+  const probText = prob != null ? `${Math.round(prob)}% chance of rain` : "an unknown chance of rain";
+  return `Total for the day: ${mmText}, ${probText}.`;
+}
+
 /* UV (2026-11, "implement") -- standard WHO/EPA bands, confident enough not
    to need the same placeholder caveat as water temp above. Only mentioned
    High (6) and up, per Tod's call to keep this to the days it actually
@@ -3840,7 +3875,10 @@ function buildCommentaryHTML(checks, moonData, sunRiseMin, sunSetMin, weather, m
   const lines = [];
   lines.push(markerLine("💨", "Wind", windCheck, hasWeatherDay ? windDirectionNote(weather, dayOffset) : null));
   lines.push(markerLine("🌊", "Wave", waveCheck, null));
-  lines.push(markerLine("🌧️", "Rain", rainCheck, hasWeatherDay ? rainProbabilityNote(weather, dayOffset) : null));
+  const rainExtra = hasWeatherDay
+    ? [rainProbabilityNote(weather, dayOffset), rainTotalProbNote(weather, dayOffset)].filter(Boolean).join(" ")
+    : null;
+  lines.push(markerLine("🌧️", "Rain", rainCheck, rainExtra || null));
   lines.push(markerLine("🕐", "Tide", tideCheck, null));
   lines.push(buildBiteLine(pressCheck, moonData, sunRiseMin, sunSetMin, weather, marine, dayOffset));
 
