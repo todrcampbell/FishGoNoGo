@@ -521,12 +521,20 @@
      as more urgent than a disclaimer. Wind-against-current is cautionary
      but less acute, so it sits in the amber family instead. */
   .storm-flag {
-    display: flex; align-items: center; gap: 6px;
+    display: flex; align-items: center; justify-content: center; gap: 6px; text-align: center;
     background: rgba(248, 113, 113, 0.14); color: #fca5a5;
     border-radius: 8px; padding: 7px 10px; font-size: 13px; font-weight: 600; margin: 8px 0;
   }
   .current-flag {
     display: flex; align-items: center; gap: 6px;
+    background: rgba(252, 211, 77, 0.14); color: #fcd34d;
+    border-radius: 8px; padding: 7px 10px; font-size: 13px; font-weight: 600; margin: 8px 0;
+  }
+  /* Rain status cap (2026-11, Tod's call) -- same amber family as
+     current-flag: a cap, not an active-danger warning, so it stays one
+     notch under storm-flag's red. */
+  .rain-cap-flag {
+    display: flex; align-items: center; justify-content: center; gap: 6px; text-align: center;
     background: rgba(252, 211, 77, 0.14); color: #fcd34d;
     border-radius: 8px; padding: 7px 10px; font-size: 13px; font-weight: 600; margin: 8px 0;
   }
@@ -2952,10 +2960,28 @@ function rainScoreAvoid(rainDawn, rainDusk, dailyTotal) {
   const middayNote = middayRain ? ` · ~${dailyTotal.toFixed(0)}mm expected mid-day` : "";
 
   if (dawnDry && duskDry) {
-    const blurb = middayRain
-      ? `dry at dawn and dusk, though ~${dailyTotal.toFixed(0)}mm is expected through the middle of the day`
-      : "dry at both dawn and dusk";
-    return { score: 7, label: `Dawn & dusk dry${middayNote}`, valid: true, blurb };
+    if (!middayRain) {
+      return { score: 7, label: "Dawn & dusk dry", valid: true, blurb: "dry at both dawn and dusk" };
+    }
+    // Midday-rain deduction (2026-11, Tod's call: "the point maximums dont
+    // add to 100" led here -- dawn/dusk is all this used to score, so a day
+    // with a serious downpour sitting between them still came out a clean
+    // 7/7). First pass only cost 1-3 pts, floor-capped at 4/7 to match the
+    // dawn-or-dusk-wet tier -- Tod: "its not aggressive enough". This
+    // version has no such floor: enough midday rain on its own zeroes the
+    // Rain line out completely, same as rain sitting on both dawn AND dusk.
+    let score, blurb;
+    if (dailyTotal < 10) {
+      score = 4;
+      blurb = `dry at dawn and dusk, though ~${dailyTotal.toFixed(0)}mm is expected through the middle of the day`;
+    } else if (dailyTotal < 20) {
+      score = 2;
+      blurb = `dry at dawn and dusk, though a solid ~${dailyTotal.toFixed(0)}mm soaking is expected through the middle of the day`;
+    } else {
+      score = 0;
+      blurb = `heavy rain (~${dailyTotal.toFixed(0)}mm) is expected through the middle of the day, despite dawn and dusk staying dry`;
+    }
+    return { score, label: `Dawn & dusk dry${middayNote}`, valid: true, blurb };
   }
   if (dawnDry || duskDry) {
     const wet = dawnDry ? "dusk" : "dawn";
@@ -3160,9 +3186,28 @@ async function loadWeather(lat, lon) {
     `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
     `&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,surface_pressure,precipitation_probability,visibility` +
     `&daily=surface_pressure_mean,wind_direction_10m_dominant,precipitation_sum,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,cape_max` +
-    `&wind_speed_unit=kmh&timezone=Australia%2FBrisbane&forecast_days=8`;
+    `&wind_speed_unit=kmh&timezone=Australia%2FBrisbane&forecast_days=8&past_days=1`;
 
-  return await (await fetchWithTimeout(url)).json();
+  const json = await (await fetchWithTimeout(url)).json();
+  // past_days=1 (2026-11, Tod's call -- pressure's 12h-lookback needs a
+  // reading from the evening before, which "Today" never had since the
+  // hourly array used to start at today's 00:00) -- asks Open-Meteo to
+  // prepend yesterday's hourly data too, so dawnIdx-12 has something to
+  // read on Today instead of landing before index 0 and coming back null.
+  // Every hourly lookup elsewhere (getHourIndexForDay, getDayHourlySeries)
+  // matches by date string rather than fixed position, so the extra
+  // prepended hours are invisible to them -- we only want them for the
+  // pressure comparison. But `daily` grows an extra leading entry too
+  // (yesterday), which WOULD shift every dayOffset-based daily.* lookup
+  // (today stops being index 0) -- so that one extra day is trimmed straight
+  // back off here, once, rather than touching every call site that reads
+  // weather.daily.
+  if (json?.daily && Array.isArray(json.daily.time) && json.daily.time.length > 0) {
+    for (const key of Object.keys(json.daily)) {
+      if (Array.isArray(json.daily[key])) json.daily[key] = json.daily[key].slice(1);
+    }
+  }
+  return json;
 }
 
 
@@ -3337,7 +3382,23 @@ function computeDayScore(weather, marine, qldPoints, dayOffset, locationGroup) {
   const rawScore = checks.reduce((a, c) => a + (c.valid ? c.score : 0), 0);
   const rawMax = checks.reduce((a, c) => a + (c.valid ? c.maxScore : 0), 0);
   const score = rawMax > 0 ? Math.round((rawScore / rawMax) * 100) : 0;
-  const status = rawMax === 0 ? "NO-DATA" : (score >= 70 ? "GO" : score >= 40 ? "MAYBE" : "NO-GO");
+  let status = rawMax === 0 ? "NO-DATA" : (score >= 70 ? "GO" : score >= 40 ? "MAYBE" : "NO-GO");
+
+  // RAIN STATUS CAP (2026-11, Tod's call: "a 30mm day is a no go" / "make
+  // the cap 15mm") -- Rain is only 7 of the 100 points, so a heavy-rain day
+  // can still average out to a high score on great wind/wave/tide/pressure
+  // alone; the point loss on the Rain line by itself can't guarantee the
+  // status reflects it. This caps the status directly instead, independent
+  // of dawn/dusk (fires on the daily total alone -- simplest, and one less
+  // threshold to keep in sync with the dawn/dusk-wet tiers, which already
+  // tank the score most of the time regardless). The score itself is left
+  // untouched -- still the honest sum of the five checks, still the number
+  // that adds to 100 -- only the pill is capped, with a banner (see
+  // rainCapFlagHTML in renderCard) explaining why a high score isn't a GO.
+  const RAIN_STATUS_CAP_MM = 15;
+  const dailyRainTotal = weather?.daily?.precipitation_sum?.[dayOffset] ?? null;
+  const rainCapped = dailyRainTotal != null && dailyRainTotal >= RAIN_STATUS_CAP_MM;
+  if (rainCapped && status === "GO") status = "MAYBE";
 
   const boatingBand = bandFor([windCheck, waveCheck, rainCheck]);
   const fishingBand = bandFor([tideCheck, pressCheck]);
@@ -3374,7 +3435,7 @@ function computeDayScore(weather, marine, qldPoints, dayOffset, locationGroup) {
     currentFlag = windAgainstCurrent(middayWindDir, middayWindSpeed, middayCurrentDir, middayCurrentVel);
   }
 
-  return { checks, score, status, rawMax, bestWindow, tideAgrees, tideTimes: tideResult.turnsLabel || null, safeUntil, windSparkSVG, tempMax, tempMin, looksRainy, boatingBand, fishingBand, stormFlag, currentFlag };
+  return { checks, score, status, rawMax, bestWindow, tideAgrees, tideTimes: tideResult.turnsLabel || null, safeUntil, windSparkSVG, tempMax, tempMin, looksRainy, boatingBand, fishingBand, stormFlag, currentFlag, rainCapMm: rainCapped ? dailyRainTotal : null };
 }
 
 function capitalize(s) {
@@ -3798,7 +3859,7 @@ function buildCommentaryHTML(checks, moonData, sunRiseMin, sunSetMin, weather, m
 }
 
 function renderCard(dateStr, result, extraClass, headingHTML, locationName, dayLabel) {
-  const { status, score, tideTimes, safeUntil, windSparkSVG, tempMax, tempMin, looksRainy, stormFlag, currentFlag } = result;
+  const { status, score, tideTimes, safeUntil, windSparkSVG, tempMax, tempMin, looksRainy, stormFlag, currentFlag, rainCapMm } = result;
   // Share data lives on the pill itself (data-share, JSON) rather than a
   // separate button -- see buildShareText/shareCard. NO-DATA days have
   // nothing worth sharing, so the pill stays inert for those.
@@ -3820,6 +3881,12 @@ function renderCard(dateStr, result, extraClass, headingHTML, locationName, dayL
   // sync.
   const stormFlagHTML = stormFlag ? `<div class="storm-flag">⚡ Storm risk building this afternoon</div>` : "";
   const currentFlagHTML = currentFlag ? `<div class="current-flag">🌊 Wind against current around midday — expect steeper chop</div>` : "";
+  // Rain status cap (2026-11, Tod's call: "a 30mm day is a no go" / "make
+  // the cap 15mm") -- see computeDayScore's rainCapped block for why this
+  // exists as a status override rather than just a bigger Rain-line point
+  // loss. Score stays untouched/honest; this banner is what explains a
+  // high score not showing GO.
+  const rainCapFlagHTML = rainCapMm != null ? `<div class="rain-cap-flag">🌧️ ~${Math.round(rainCapMm)}mm of rain forecast</div>` : "";
   // Commentary (2026-11, Tod's call) -- previously a flowing paragraph plus
   // a separate "Scoring" checklist stacked underneath it, the same five
   // checks' worth of information said twice (once as prose, once as bare
@@ -3877,6 +3944,7 @@ function renderCard(dateStr, result, extraClass, headingHTML, locationName, dayL
       ${tideTimesHTML}
       ${stormFlagHTML}
       ${currentFlagHTML}
+      ${rainCapFlagHTML}
       ${safeUntilHTML}
       ${commentaryDetailsHTML}
       ${biteDetailsHTML}`;
