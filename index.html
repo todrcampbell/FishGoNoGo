@@ -2084,7 +2084,7 @@ async function cacheAllLocations() {
         loadWeather(loc.lat, loc.lon),
         fetchWithTimeout(
           `https://marine-api.open-meteo.com/v1/marine?latitude=${loc.lat}&longitude=${loc.lon}` +
-          `&hourly=wave_height,sea_level_height_msl,sea_surface_temperature,ocean_current_velocity,ocean_current_direction,wave_period&daily=wave_height_max` +
+          `&hourly=wave_height,sea_level_height_msl,ocean_current_velocity,ocean_current_direction,wave_period&daily=wave_height_max` +
           `&timezone=Australia%2FBrisbane&forecast_days=8`
         ).then(r => r.json())
       ]);
@@ -2262,7 +2262,7 @@ async function scanBestSpots() {
           loadWeather(loc.lat, loc.lon),
           fetchWithTimeout(
             `https://marine-api.open-meteo.com/v1/marine?latitude=${loc.lat}&longitude=${loc.lon}` +
-            `&hourly=wave_height,sea_level_height_msl,sea_surface_temperature,ocean_current_velocity,ocean_current_direction,wave_period&daily=wave_height_max` +
+            `&hourly=wave_height,sea_level_height_msl,ocean_current_velocity,ocean_current_direction,wave_period&daily=wave_height_max` +
             `&timezone=Australia%2FBrisbane&forecast_days=8`
           ).then(r => r.json())
         ]);
@@ -2386,6 +2386,26 @@ function getHourIndexForDay(weather, dayOffset, targetHour) {
     if (weather.hourly.time[i].startsWith(needle)) return i;
   }
   return null;
+}
+
+/* Day-wide max of an hourly series (2026-11, Tod's call: "I also want wind
+   to say the max for the day") -- scans every hour belonging to dayOffset's
+   calendar date, same date-string matching getHourIndexForDay uses, rather
+   than just dawn/dusk. Returns null (not -Infinity) when the day has no
+   matching hours or every value is null, so callers can `!= null` check
+   the same way they already do for every other optional figure. */
+function getDayMaxHourly(container, dayOffset, field) {
+  const dayStr = container?.daily?.time?.[dayOffset]?.slice(0, 10);
+  const times = container?.hourly?.time;
+  const series = container?.hourly?.[field];
+  if (!dayStr || !times || !series) return null;
+  let max = null;
+  for (let i = 0; i < times.length; i++) {
+    if (!times[i].startsWith(dayStr)) continue;
+    const v = series[i];
+    if (v != null && (max == null || v > max)) max = v;
+  }
+  return max;
 }
 
 function timeToMinutes(isoLocal) {
@@ -2952,11 +2972,15 @@ function tideNearSun(weather, qldPoints, dayOffset) {
     ? `${best.turn.type === "high" ? "High" : "Low"} tide ~${best.diff}min from ${best.sun} · ${range.toFixed(1)}m range`
     : `No tide turn within 2hrs of dawn/dusk · ${range.toFixed(1)}m range`;
 
+  // Minutes-from-sun and range folded into the blurb itself (2026-11, Tod's
+  // call) -- previously only `label` above (never read by markerLine())
+  // carried these; blurb was purely qualitative.
   let blurb = (best && timingScore > 0)
-    ? `a ${best.turn.type} tide turning right near ${best.sun}`
+    ? `a ${best.turn.type} tide turning right near ${best.sun} (~${best.diff}min away)`
     : "tide timing doesn't line up with dawn or dusk";
-  if (rangeBonus >= 6) blurb += " on a big tidal swing";
-  else if (rangeBonus <= 2) blurb += " on a small tide";
+  if (rangeBonus >= 6) blurb += ` on a big tidal swing (${range.toFixed(1)}m range)`;
+  else if (rangeBonus <= 2) blurb += ` on a small tide (${range.toFixed(1)}m range)`;
+  else blurb += ` (${range.toFixed(1)}m range)`;
 
   return { pass: points > 0, label, blurb, points, valid: true, turnsLabel };
 }
@@ -3225,7 +3249,7 @@ async function loadWeather(lat, lon) {
   const url =
     `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
     `&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,surface_pressure,precipitation_probability,visibility` +
-    `&daily=surface_pressure_mean,wind_direction_10m_dominant,precipitation_sum,precipitation_probability_max,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,cape_max` +
+    `&daily=wind_direction_10m_dominant,precipitation_sum,precipitation_probability_max,temperature_2m_max,temperature_2m_min,sunrise,sunset,cape_max` +
     `&wind_speed_unit=kmh&timezone=Australia%2FBrisbane&forecast_days=8&past_days=1`;
 
   const json = await (await fetchWithTimeout(url)).json();
@@ -3317,6 +3341,11 @@ function computeDayScore(weather, marine, qldPoints, dayOffset, locationGroup) {
       const when = dawnInfo ? "dawn" : "sunset";
       windBlurb = `${only.tier} wind at ${when} (${only.raw.toFixed(0)}km/h)`;
     }
+    // Peak gust for the day (2026-11, Tod's call) -- the day's single
+    // highest gust, not just the dawn/dusk readings above. Mocked and
+    // approved before implementing.
+    const gustPeak = getDayMaxHourly(weather, dayOffset, "wind_gusts_10m");
+    if (gustPeak != null) windBlurb += `. Peak gust today: ${gustPeak.toFixed(0)}km/h`;
 
     windCheck = { name: parts.join(" · "), pass: avgScore > 0, score: avgScore, maxScore: 25, valid: true, icon: "💨", blurb: windBlurb, dawn: dawnInfo, dusk: duskInfo };
   }
@@ -3358,13 +3387,18 @@ function computeDayScore(weather, marine, qldPoints, dayOffset, locationGroup) {
     }
     const avgScore = Math.round(sum / count);
 
+    // Dawn/dusk meters folded into the blurb text itself (2026-11, Tod's
+    // call) -- previously waveBlurbs[...] alone, purely qualitative; the
+    // actual heights were only ever in `name` above, which markerLine()
+    // never reads.
     let waveBlurb;
     if (dawnInfo && duskInfo) {
       waveBlurb = dawnInfo.tier === duskInfo.tier
-        ? waveBlurbs[dawnInfo.tier]
-        : `${waveBlurbs[dawnInfo.tier]} at dawn, ${waveBlurbs[duskInfo.tier]} by sunset`;
+        ? `${waveBlurbs[dawnInfo.tier]} (${dawnInfo.raw.toFixed(2)}m at dawn, ${duskInfo.raw.toFixed(2)}m by sunset)`
+        : `${waveBlurbs[dawnInfo.tier]} at dawn (${dawnInfo.raw.toFixed(2)}m), ${waveBlurbs[duskInfo.tier]} by sunset (${duskInfo.raw.toFixed(2)}m)`;
     } else {
-      waveBlurb = waveBlurbs[(dawnInfo || duskInfo).tier];
+      const only = dawnInfo || duskInfo;
+      waveBlurb = `${waveBlurbs[only.tier]} (${only.raw.toFixed(2)}m)`;
     }
     // Wave/swell period refinement (2026-11, "implement") -- wording only,
     // see wavePeriodClause above. Prefers dawn's period reading (same
@@ -3373,6 +3407,12 @@ function computeDayScore(weather, marine, qldPoints, dayOffset, locationGroup) {
     const periodRaw = (waveDawnIdx !== null ? marine?.hourly?.wave_period?.[waveDawnIdx] : null)
       ?? (waveDuskIdx !== null ? marine?.hourly?.wave_period?.[waveDuskIdx] : null);
     waveBlurb += wavePeriodClause(periodRaw);
+
+    // Peak wave height for the day (2026-11, Tod's call) -- free: Open-Meteo's
+    // daily wave_height_max was already being fetched for every marine call,
+    // just never read by anything until now.
+    const wavePeak = marine?.daily?.wave_height_max?.[dayOffset];
+    if (wavePeak != null) waveBlurb += `. Peak wave height today: ${wavePeak.toFixed(2)}m`;
 
     waveCheck = { name: parts.join(" · "), pass: avgScore > 0, score: avgScore, maxScore: 20, valid: true, icon: "🌊", blurb: waveBlurb, dawn: dawnInfo, dusk: duskInfo };
   }
@@ -3402,15 +3442,26 @@ function computeDayScore(weather, marine, qldPoints, dayOffset, locationGroup) {
   if (pNow == null || pPrev == null) {
     pressCheck = { name: "Pressure (no data)", pass: false, score: 0, maxScore: 20, valid: false, icon: "📈", blurb: null };
   } else {
-    const p = pressurePoints(pNow - pPrev, pNow);
-    const pressureBlurbs = {
-      "Sharp pressure drop": "pressure's dropping fast — a front's likely moving through, bite can shut down",
-      "Pressure falling": "pressure's easing off — often a strong pre-frontal bite window",
-      "Pressure stable": "pressure holding steady",
-      "Pressure rising": "pressure's building back up, can mean a slower bite",
-      "Sharp pressure rise": "pressure's climbing fast — the post-frontal high can shut the bite down"
+    const pDiff = pNow - pPrev;
+    const p = pressurePoints(pDiff, pNow);
+    // hPa reading + delta folded into every state (2026-11, Tod's call) --
+    // previously purely qualitative text; pNow/pDiff were computed for
+    // scoring but never shown. Same trend/effect shape across all five
+    // states, Tod's explicit ask after the first mock only covered the
+    // "falling" case.
+    const pressureParts = {
+      "Sharp pressure drop": { trend: "pressure's dropping fast", effect: "shutting the bite down as a front moves through" },
+      "Pressure falling": { trend: "pressure's easing off", effect: "creating a bite window" },
+      "Pressure stable": { trend: "pressure's holding steady", effect: "keeping the bite steady" },
+      "Pressure rising": { trend: "pressure's building back up", effect: "slowing the bite down" },
+      "Sharp pressure rise": { trend: "pressure's climbing fast", effect: "shutting the bite down behind the front" }
     };
-    pressCheck = { name: p.label, pass: p.score > 0, score: p.score, maxScore: 20, valid: true, icon: "📈", blurb: pressureBlurbs[p.label] || p.label.toLowerCase() };
+    const pp = pressureParts[p.label] || { trend: p.label.toLowerCase(), effect: "" };
+    const pDeltaPhrase = Math.abs(pDiff) <= 1
+      ? "barely moved since dawn"
+      : `${pDiff < 0 ? "down" : "up"} ${Math.abs(pDiff).toFixed(0)}hPa since dawn`;
+    const pressBlurb = `${pp.trend} (${pNow.toFixed(0)}hPa, ${pDeltaPhrase})${pp.effect ? `, ${pp.effect}` : ""}`;
+    pressCheck = { name: p.label, pass: p.score > 0, score: p.score, maxScore: 20, valid: true, icon: "📈", blurb: pressBlurb };
   }
 
   // RAIN
@@ -3465,6 +3516,7 @@ function computeDayScore(weather, marine, qldPoints, dayOffset, locationGroup) {
   // dawn/dusk like the scored checks -- this is a trip-planning heads-up,
   // not something that feeds the score.
   let currentFlag = false;
+  let currentSpeedKmh = null;
   if (CURRENT_FLAG_GROUPS.has(locationGroup)) {
     const middayWIdx = getHourIndexForDay(weather, dayOffset, 12);
     const middayMIdx = getHourIndexForDay(marine, dayOffset, 12);
@@ -3473,9 +3525,15 @@ function computeDayScore(weather, marine, qldPoints, dayOffset, locationGroup) {
     const middayCurrentDir = middayMIdx !== null ? marine?.hourly?.ocean_current_direction?.[middayMIdx] : null;
     const middayCurrentVel = middayMIdx !== null ? marine?.hourly?.ocean_current_velocity?.[middayMIdx] : null;
     currentFlag = windAgainstCurrent(middayWindDir, middayWindSpeed, middayCurrentDir, middayCurrentVel);
+    // Current speed for the banner text (2026-11, Tod's call) -- previously
+    // computed only to test the threshold, then discarded; km/h is
+    // Open-Meteo's own default unit for this field (confirmed against their
+    // docs), same unit wind already uses everywhere else in the app, so no
+    // conversion needed.
+    if (currentFlag) currentSpeedKmh = middayCurrentVel;
   }
 
-  return { checks, score, status, rawMax, bestWindow, tideAgrees, tideTimes: tideResult.turnsLabel || null, safeUntil, windSparkSVG, tempMax, tempMin, looksRainy, boatingBand, fishingBand, stormFlag, currentFlag, rainCapMm: rainCapped ? dailyRainTotal : null };
+  return { checks, score, status, rawMax, bestWindow, tideAgrees, tideTimes: tideResult.turnsLabel || null, safeUntil, windSparkSVG, tempMax, tempMin, looksRainy, boatingBand, fishingBand, stormFlag, currentFlag, currentSpeedKmh, rainCapMm: rainCapped ? dailyRainTotal : null };
 }
 
 function capitalize(s) {
@@ -3668,36 +3726,6 @@ function timeOfDayLabel(mins) {
    Needs moonData for the Bite line's solunar window, so like Bite times
    it's patched in once CycleCalcs resolves rather than rendered upfront --
    see the loadMoonTimes.then() block in load(). */
-/* Water temperature (2026-11, "implement") -- Tod's call was to never show
-   this on the card face (it rode on the heading-temp line in early mockups,
-   then got pulled per "can we give meaning to the water temp in the
-   commentary and not show it on the top of the card"), only as an
-   interpreted sentence here. Reads one representative midday sample off
-   the marine series rather than a dawn/dusk pair like wind/wave/rain --
-   water temp doesn't swing meaningfully across a single day the way air
-   conditions do, so one number is enough to characterize the day.
-   WATER_TEMP_SLUGGISH_C/COMFORT_MAX_C are NOT sourced from a species-
-   specific reference -- a search for Moreton Bay bream/flathead/whiting
-   water-temp comfort bands came back with nothing better than fishing-
-   magazine color, so these are general subtropical-estuarine-fish
-   reasoning, flagged here the same way they were flagged when the mockup
-   first showed them: a placeholder pending Tod's own on-the-water read. */
-const WATER_TEMP_SLUGGISH_C = 17;
-const WATER_TEMP_COMFORT_MAX_C = 28;
-function waterTempNote(marine, dayOffset) {
-  const idx = getHourIndexForDay(marine, dayOffset, 12);
-  const temp = idx != null ? marine?.hourly?.sea_surface_temperature?.[idx] : null;
-  if (temp == null) return null;
-  const t = Math.round(temp);
-  if (temp < WATER_TEMP_SLUGGISH_C) {
-    return `Water's cooled to ${t}°C — expect a slower bite than usual, fish holding deeper and less willing to chase.`;
-  }
-  if (temp > WATER_TEMP_COMFORT_MAX_C) {
-    return `Water's warmed to ${t}°C — fish can get sluggish and oxygen-stressed in the shallows once it runs this warm.`;
-  }
-  return `Water's a comfortable ${t}°C — good conditions for active feeding.`;
-}
-
 /* Rain probability (2026-11, "implement") -- a confidence qualifier on top
    of the existing amount-based rain blurb (already in `checks`/`strong`/
    `soft` above), not a replacement for it. Only speaks up when probability
@@ -3869,17 +3897,10 @@ function buildRainLine(rainCheck, weather, dayOffset, hasWeatherDay) {
   return `<div class="marker-line"><span class="m-icon">🌧️</span><span class="m-label">Rain</span>${pts}<span class="m-text">${text}</span></div>`;
 }
 
-/* UV (2026-11, "implement") -- standard WHO/EPA bands, confident enough not
-   to need the same placeholder caveat as water temp above. Only mentioned
-   High (6) and up, per Tod's call to keep this to the days it actually
-   matters rather than a sun-safety note on every card. */
-const UV_NOTE_THRESHOLD = 6;
-function uvNote(weather, dayOffset) {
-  const uv = weather?.daily?.uv_index_max?.[dayOffset];
-  if (uv == null || uv < UV_NOTE_THRESHOLD) return null;
-  const band = uv >= 11 ? "extreme" : uv >= 8 ? "very high" : "high";
-  return `UV will hit ${band} (${Math.round(uv)}) around midday — take sun protection if you're staying out that long.`;
-}
+/* UV removed entirely (2026-11, Tod's call: "delete UV I wont be using it")
+   -- used to be a standard WHO/EPA-banded line here (uvNote()), shown High
+   (6) and up. uv_index_max dropped from the weather fetch too, since
+   nothing else reads it. */
 
 /* Fog/visibility (2026-11, "implement") -- dawn-focused only, since that's
    when Tod's actually heading out. 2000m is deliberately looser than the
@@ -3891,7 +3912,10 @@ function fogNote(weather, dayOffset) {
   const idx = getHourIndexForDay(weather, dayOffset, 6);
   const vis = idx != null ? weather?.hourly?.visibility?.[idx] : null;
   if (vis == null || vis >= FOG_VISIBILITY_M) return null;
-  return "Patchy fog's likely at dawn, so visibility may be reduced heading out early.";
+  // Actual visibility figure folded in (2026-11, Tod's call) -- previously
+  // a word-only flag with the real metres-figure computed and discarded,
+  // same pattern as the other checks before this audit.
+  return `Patchy fog's likely at dawn (visibility ~${Math.round(vis)}m) — take it easy heading out early.`;
 }
 
 /* Wind direction (2026-11, Tod's call: "wind direction impact on bait fish
@@ -3908,12 +3932,12 @@ function fogNote(weather, dayOffset) {
    own groupings (N+NE together, SE+S together, W+SW together, E and NW
    each alone) -- see WIND_DIRECTION_BUCKETS for the exact degree ranges. */
 const WIND_DIRECTION_BUCKETS = [
-  { label: "north-east", lo: 337.5, hi: 360, note: "Wind's out of the north-east — expect chop and discoloured water building on north/east-facing shores, with calmer, clearer water tucked on the sheltered side of any point or island." },
-  { label: "north-east", lo: 0, hi: 67.5, note: "Wind's out of the north-east — expect chop and discoloured water building on north/east-facing shores, with calmer, clearer water tucked on the sheltered side of any point or island." },
-  { label: "east", lo: 67.5, hi: 112.5, note: "Wind's out of the east — chop and dirty water push straight onto east-facing shores, with a cleaner band further out and shelter on the western side of any point or island." },
-  { label: "south-east", lo: 112.5, hi: 202.5, note: "Wind's out of the south-east — chop and discoloured water build on south/east-facing shores, with calmer water on the northern/western side." },
-  { label: "west", lo: 202.5, hi: 292.5, note: "Wind's out of the west — mostly offshore, flattening water close to east-facing shores; only west-facing banks see any chop." },
-  { label: "north-west", lo: 292.5, hi: 337.5, note: "Wind's out of the north-west — flattens north-facing water while building chop on south-facing shores, the reverse of a southerly." }
+  { label: "north-east", lo: 337.5, hi: 360, note: "Wind's out of the north-east." },
+  { label: "north-east", lo: 0, hi: 67.5, note: "Wind's out of the north-east." },
+  { label: "east", lo: 67.5, hi: 112.5, note: "Wind's out of the east." },
+  { label: "south-east", lo: 112.5, hi: 202.5, note: "Wind's out of the south-east." },
+  { label: "west", lo: 202.5, hi: 292.5, note: "Wind's out of the west." },
+  { label: "north-west", lo: 292.5, hi: 337.5, note: "Wind's out of the north-west." }
 ];
 function windDirectionNote(weather, dayOffset) {
   const deg = weather?.daily?.wind_direction_10m_dominant?.[dayOffset];
@@ -3971,13 +3995,13 @@ function markerLine(icon, label, check, extraText) {
    so explicitly rather than just dropping its points silently -- every
    other check clearly shows "No data." when it's missing, and before this
    line existed Pressure had its own row that did the same. Merging it into
-   Bite must not make that invalidity invisible just because water temp or
-   the bite window still have something to say ("the point maximums dont
+   Bite must not make that invalidity invisible just because the bite
+   window still has something to say ("the point maximums dont
    add to 100" -- Tod's call: this is why -- the top score is still a
    percentage of whatever had data, same as always, but a line with no
    visible explanation for its missing points reads as the numbers not
    adding up). */
-function buildBiteLine(pressCheck, moonData, sunRiseMin, sunSetMin, weather, marine, dayOffset) {
+function buildBiteLine(pressCheck, moonData, sunRiseMin, sunSetMin) {
   const sentences = [];
   let pts = "";
   if (pressCheck.valid) {
@@ -3986,10 +4010,10 @@ function buildBiteLine(pressCheck, moonData, sunRiseMin, sunSetMin, weather, mar
   } else {
     sentences.push("No pressure data for today yet.");
   }
-  if (weather && marine && dayOffset != null) {
-    const waterNote = waterTempNote(marine, dayOffset);
-    if (waterNote) sentences.push(waterNote);
-  }
+  // Water temp removed (2026-11, Tod's call: "I'm not convinced I will use
+  // it") -- used to add a sentence here via waterTempNote(marine,
+  // dayOffset); sea_surface_temperature dropped from the marine fetch too
+  // since nothing else reads it.
   // Each window carries which one of dawn/dusk it actually lines up with (or
   // neither) -- previously this always printed "dawn/dusk" regardless of
   // which one matched (Tod's feedback, 2026-09). Named explicitly when there
@@ -4002,12 +4026,12 @@ function buildBiteLine(pressCheck, moonData, sunRiseMin, sunSetMin, weather, mar
     const alignNote = pick.align ? `, right on ${pick.align},` : "";
     sentences.push(`The ${timeOfDayLabel(pick.centerMin)} major window (${minutesToClock(pick.startMin)}–${minutesToClock(pick.endMin)})${alignNote} is the one to build the trip around.`);
   }
-  const text = sentences.length ? sentences.join(" ") : "No pressure, water temp or bite-window data available.";
+  const text = sentences.length ? sentences.join(" ") : "No pressure or bite-window data available.";
   const cls = sentences.length ? "marker-line" : "marker-line no-data";
   return `<div class="${cls}"><span class="m-icon">🎣</span><span class="m-label">Bite</span>${pts}<span class="m-text">${text}</span></div>`;
 }
 
-function buildCommentaryHTML(checks, moonData, sunRiseMin, sunSetMin, weather, marine, dayOffset) {
+function buildCommentaryHTML(checks, moonData, sunRiseMin, sunSetMin, weather, dayOffset) {
   const [windCheck, waveCheck, tideCheck, pressCheck, rainCheck] = checks;
   const hasWeatherDay = !!(weather && dayOffset != null);
 
@@ -4016,15 +4040,14 @@ function buildCommentaryHTML(checks, moonData, sunRiseMin, sunSetMin, weather, m
   lines.push(markerLine("🌊", "Wave", waveCheck, null));
   lines.push(buildRainLine(rainCheck, weather, dayOffset, hasWeatherDay));
   lines.push(markerLine("🕐", "Tide", tideCheck, null));
-  lines.push(buildBiteLine(pressCheck, moonData, sunRiseMin, sunSetMin, weather, marine, dayOffset));
+  lines.push(buildBiteLine(pressCheck, moonData, sunRiseMin, sunSetMin));
 
-  // UV/fog have no scored check of their own to fold into, so they stay as
-  // their own conditional lines -- same "only when there's something worth
-  // flagging" behaviour as before, just in the same icon+label+text format
-  // as every other line instead of a sentence tacked onto a paragraph.
+  // Fog has no scored check of its own to fold into, so it stays as its own
+  // conditional line -- same "only when there's something worth flagging"
+  // behaviour as before. UV removed entirely (2026-11, Tod's call: "I won't
+  // be using it") -- uvNote()/UV_NOTE_THRESHOLD deleted, uv_index_max
+  // dropped from the weather fetch.
   if (hasWeatherDay) {
-    const uvText = uvNote(weather, dayOffset);
-    if (uvText) lines.push(`<div class="marker-line"><span class="m-icon">🔆</span><span class="m-label">UV</span><span class="m-text">${uvText}</span></div>`);
     const fogText = fogNote(weather, dayOffset);
     if (fogText) lines.push(`<div class="marker-line"><span class="m-icon">🌫️</span><span class="m-label">Fog</span><span class="m-text">${fogText}</span></div>`);
   }
@@ -4033,7 +4056,7 @@ function buildCommentaryHTML(checks, moonData, sunRiseMin, sunSetMin, weather, m
 }
 
 function renderCard(dateStr, result, extraClass, headingHTML, locationName, dayLabel) {
-  const { status, score, tideTimes, safeUntil, windSparkSVG, tempMax, tempMin, looksRainy, stormFlag, currentFlag, rainCapMm } = result;
+  const { status, score, tideTimes, safeUntil, windSparkSVG, tempMax, tempMin, looksRainy, stormFlag, currentFlag, currentSpeedKmh, rainCapMm } = result;
   // Share data lives on the pill itself (data-share, JSON) rather than a
   // separate button -- see buildShareText/shareCard. NO-DATA days have
   // nothing worth sharing, so the pill stays inert for those.
@@ -4054,7 +4077,11 @@ function renderCard(dateStr, result, extraClass, headingHTML, locationName, dayL
   // so there's exactly one place each flag is stated, not two to keep in
   // sync.
   const stormFlagHTML = stormFlag ? `<div class="storm-flag">⚡ Storm risk building this afternoon</div>` : "";
-  const currentFlagHTML = currentFlag ? `<div class="current-flag">🌊 Wind against current around midday — expect steeper chop</div>` : "";
+  // Current speed folded in (2026-11, Tod's call) -- previously computed
+  // only to test the opposing-current threshold, then discarded. km/h,
+  // matching wind's unit everywhere else in the app.
+  const currentSpeedTxt = currentSpeedKmh != null ? ` (current ~${currentSpeedKmh.toFixed(0)}km/h)` : "";
+  const currentFlagHTML = currentFlag ? `<div class="current-flag">🌊 Wind against current around midday${currentSpeedTxt} — expect steeper chop</div>` : "";
   // Rain status cap (2026-11, Tod's call: "a 30mm day is a no go" / "make
   // the cap 15mm") -- see computeDayScore's rainCapped block for why this
   // exists as a status override rather than just a bigger Rain-line point
@@ -4227,7 +4254,7 @@ function renderWeatherMarineInto(weather, marine, lat, lon, name, loadId, gaugeN
       const commentaryDetails = document.getElementById(`commentaryToggle-${date}`);
       if (commentaryDetails) {
         const body = commentaryDetails.querySelector(".commentary");
-        if (body) body.innerHTML = buildCommentaryHTML(r.checks, moonData, sunRiseMin, sunSetMin, weather, marine, i);
+        if (body) body.innerHTML = buildCommentaryHTML(r.checks, moonData, sunRiseMin, sunSetMin, weather, i);
       }
     });
   });
@@ -4272,7 +4299,7 @@ async function load() {
       loadWeather(lat, lon),
       fetchWithTimeout(
         `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}` +
-        `&hourly=wave_height,sea_level_height_msl,sea_surface_temperature,ocean_current_velocity,ocean_current_direction,wave_period&daily=wave_height_max` +
+        `&hourly=wave_height,sea_level_height_msl,ocean_current_velocity,ocean_current_direction,wave_period&daily=wave_height_max` +
         `&timezone=Australia%2FBrisbane&forecast_days=8`
       ).then(r => r.json())
     ]);
