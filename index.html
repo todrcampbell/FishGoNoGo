@@ -73,6 +73,25 @@
   }
   .pin-btn.pinned { color: #fcd34d; border-color: rgba(252,211,77,0.5); background: rgba(252,211,77,0.08); }
   .pin-btn:disabled { opacity: 0.4; cursor: default; }
+  /* Save-for-offline / See Top 10 (2026-11, Tod's call) -- moved out of the
+     .pref-pills row under the cards and up next to the pin button, as
+     icon-only buttons rather than text pills, so that row holds only the
+     three scoring-preference toggles (Light rain helps bite/Sheltered/Surf)
+     and these two location-level, non-scoring actions sit with Pin instead.
+     Same #cacheAllLink/#seeTop10Chip ids and click listeners as before --
+     only the markup/styling moved. Reuses .icon-btn's own spin keyframes
+     (see .icon-btn.spinning above) for cacheAllLocations()'s busy state,
+     since textContent can no longer carry progress text without wiping out
+     the icon. */
+  .icon-action-btn {
+    display: flex; align-items: center; justify-content: center;
+    width: 48px; height: 48px; flex-shrink: 0; margin-bottom: 10px;
+    background: #1f2937; color: #9ca3af;
+    border: 1px solid #374151; border-radius: 10px; cursor: pointer;
+  }
+  .icon-action-btn svg { width: 20px; height: 20px; flex-shrink: 0; }
+  .icon-action-btn:disabled { opacity: 0.5; cursor: default; }
+  .icon-action-btn.spinning svg { animation: icon-btn-spin 0.8s linear infinite; }
   /* Smaller text just for the location list (2026-09, Tod's call) -- it's
      grown to 43 options across 11 groups (2026-11: added Redlands Coast/
      Southern Islands/Stradbroke Island/Southern Rivers/Sunshine Coast), so
@@ -173,21 +192,9 @@
   .pref-pill input { width: 15px; height: 15px; cursor: pointer; accent-color: #34d399; margin: 0; }
   .pref-pill:has(input:checked) { color: #6ee7b7; border-color: rgba(52,211,153,0.5); background: rgba(52,211,153,0.08); }
 
-  /* Save-for-offline action, sitting in the same chip row as the two
-     preference pills (Tod's call, 2026-11) rather than down in Actions.
-     Same color/weight/border as .pref-pill's unchecked state so the row
-     reads as one visual family -- only text-align/white-space/max-width
-     differ, since this one's label grows while saving ("Saving...
-     (12/43)") or on a partial failure, so it can't be locked to the
-     toggles' compact single-line width. */
-  .action-pill {
-    display: inline-flex; align-items: center; gap: 6px;
-    font-size: 12.5px; font-weight: 600; color: #9ca3af;
-    background: #1a2230; border: 1px solid #374151; border-radius: 999px;
-    padding: 7px 13px; cursor: pointer; user-select: none;
-    text-align: left; white-space: normal; max-width: 100%;
-  }
-  .action-pill:disabled { opacity: 0.65; cursor: default; }
+  /* .action-pill removed (2026-11, Tod's call) -- Save-for-offline and See
+     Top 10 moved out of this row entirely, up next to the pin button as
+     .icon-action-btn (see above .pin-btn). Nothing else used this class. */
   .link-button {
     background: none; border: none; color: #60a5fa; font-size: 14px;
     cursor: pointer; padding: 10px 0; margin: 2px 0 12px 0; text-align: left; display: block;
@@ -816,6 +823,28 @@
     </optgroup>
   </select>
   <button type="button" class="pin-btn" id="pinLocationBtn" aria-label="Pin this location" title="Pin this location">☆</button>
+  <!-- Save-for-offline / See Top 10 (2026-11, Tod's call) -- moved here from
+       the old .pref-pills row, as icon-only buttons matching the pin
+       button's square style. Same ids as before (#cacheAllLink/#seeTop10Chip)
+       so the existing click listeners and cacheAllLocations() logic need no
+       changes beyond how busy-state is shown (see cacheAllLocations()). -->
+  <button type="button" class="icon-action-btn" id="cacheAllLink" aria-label="Save all locations for offline" title="Save all locations for offline">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 15v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3"></path>
+      <polyline points="7 10 12 15 17 10"></polyline>
+      <line x1="12" y1="15" x2="12" y2="3"></line>
+    </svg>
+  </button>
+  <button type="button" class="icon-action-btn" id="seeTop10Chip" aria-label="See Top 10" title="See Top 10">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="3.5 6 5 7.5 8 4.5"></polyline>
+      <line x1="11" y1="6" x2="21" y2="6"></line>
+      <polyline points="3.5 12 5 13.5 8 10.5"></polyline>
+      <line x1="11" y1="12" x2="21" y2="12"></line>
+      <polyline points="3.5 18 5 19.5 8 16.5"></polyline>
+      <line x1="11" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </button>
   </div>
   <div class="gauge-note" id="gaugeNote"></div>
   <!-- Best Spots This Week link moved out of this line entirely (2026-11,
@@ -835,15 +864,11 @@
        rather than buried at the bottom of a long guide list. Same
        #rainPrefToggle/#wavePrefToggle ids and change listeners as before
        -- only the surrounding markup changed, see .pref-pill CSS above.
-       Cache all locations joined this row as a third chip (2026-11, Tod's
-       call), moved out of Actions below -- same #cacheAllLink id and click
-       listener, restyled as .action-pill since it's a one-shot action
-       rather than a persistent on/off preference. No icon on it (2026-11,
-       Tod's call) -- plain text like the rest of the row.
-       See Top 10 joined as a fourth chip (2026-11, Tod's call), moved out
-       of the swipe-hint line above the cards -- same openBestSpotsView()
-       as before, just relocated and renamed from "See top locations this
-       week" to match the row's short labels. Also plain text, no icon. -->
+       Cache all locations / See Top 10 moved OUT of this row (2026-11,
+       Tod's call: "less clutter, minimalist") -- they're one-shot,
+       non-scoring actions, not preferences, so they now live as icon
+       buttons next to the pin button instead (see .location-row above).
+       This row holds only the three scoring-preference toggles now. -->
   <div class="pref-pills">
     <label class="pref-pill">
       <input type="checkbox" id="rainPrefToggle">
@@ -857,8 +882,6 @@
       <input type="checkbox" id="surfToggle">
       Surf
     </label>
-    <button type="button" class="action-pill" id="cacheAllLink">Save for offline</button>
-    <button type="button" class="action-pill" id="seeTop10Chip">See Top 10</button>
   </div>
 
   <div class="kpi-summary">
@@ -2043,7 +2066,16 @@ async function cacheAllLocations() {
   const CONCURRENCY = 3;
   let completed = 0, failed = 0;
   linkEl.disabled = true;
-  linkEl.textContent = `Saving… (0/${keys.length})`;
+  linkEl.classList.add("spinning");
+  // Progress/result text used to live in the button's own label (it was a
+  // text pill); now that it's an icon-only button next to the pin button
+  // (2026-11, Tod's call), that text would wipe out the icon instead, so it
+  // goes to #loadStatus (the same element load() already uses for its own
+  // transient status line) while the button itself just shows busy via the
+  // spin animation.
+  const statusEl = document.getElementById("loadStatus");
+  const setStatus = (msg) => { if (statusEl) statusEl.textContent = msg; };
+  setStatus(`Saving… (0/${keys.length})`);
 
   async function cacheOne(key) {
     const loc = LOCATIONS[key];
@@ -2063,7 +2095,7 @@ async function cacheAllLocations() {
       console.warn("Cache all locations: failed for", key, e);
     } finally {
       completed++;
-      linkEl.textContent = `Saving… (${completed}/${keys.length})`;
+      setStatus(`Saving… (${completed}/${keys.length})`);
     }
   }
 
@@ -2077,14 +2109,16 @@ async function cacheAllLocations() {
   await Promise.all(Array.from({ length: CONCURRENCY }, worker));
 
   linkEl.disabled = false;
+  linkEl.classList.remove("spinning");
   const okCount = keys.length - failed;
-  linkEl.textContent = failed
+  setStatus(failed
     ? `Saved ${okCount}/${keys.length} (${failed} couldn't load — tap to try again)`
-    : `Saved ${keys.length} locations for offline`;
+    : `Saved ${keys.length} locations for offline`);
+  // Only the success message is transient (same as before, 2026-11) -- a
+  // failure's "tap to try again" is left on screen rather than auto-clearing,
+  // since it's an instruction, not just a status.
   if (!failed) {
-    setTimeout(() => {
-      if (linkEl) linkEl.textContent = "Save for offline";
-    }, 5000);
+    setTimeout(() => setStatus(""), 5000);
   }
 }
 
@@ -2193,10 +2227,10 @@ async function shareBestSpots(btnEl) {
 
 // Same CONCURRENCY=3 queue/worker shape as cacheAllLocations() above, and
 // the same two fetches per location -- deliberately not refactored to
-// share code with cacheAllLocations(), since that function's progress
-// text/disabled-state live on #cacheAllLink while this one has its own
-// #bestSpotsProgress element and top-5 ranking step; sharing a helper
-// would mean passing both through it for little real saving. Every
+// share code with cacheAllLocations(), since that function's busy-state
+// lives on #cacheAllLink itself (spinning icon, see below) while this one
+// has its own #bestSpotsProgress element and top-5 ranking step; sharing a
+// helper would mean passing both through it for little real saving. Every
 // preset location is scanned EXCEPT "custom" (a one-off GPS/place search
 // someone typed in) -- Tod's call: that's not a saved spot, so ranking it
 // alongside the 43 presets wouldn't mean much.
