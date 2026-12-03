@@ -3665,6 +3665,13 @@ function computeDayScore(weather, marine, qldPoints, dayOffset, locationGroup) {
 
   const tempMax = weather?.daily?.temperature_2m_max?.[dayOffset];
   const tempMin = weather?.daily?.temperature_2m_min?.[dayOffset];
+  // Dawn/dusk clock times next to temp (2026-12, Tod's call) -- sunrise/
+  // sunset were already fetched and used internally (dawn/dusk wind/wave
+  // checks, bite-window alignment) but the actual clock time was never
+  // shown anywhere; minutesToClock() already existed for tide-turn times,
+  // so this is pure formatting of data already on hand, no new fetch.
+  const sunriseStr = minutesToClock(timeToMinutes(weather?.daily?.sunrise?.[dayOffset]));
+  const sunsetStr = minutesToClock(timeToMinutes(weather?.daily?.sunset?.[dayOffset]));
   const looksRainy = dayLooksRainy(weather, dayOffset);
 
   // STORM RISK (CAPE) -- card-level safety banner, not part of the score.
@@ -3698,7 +3705,7 @@ function computeDayScore(weather, marine, qldPoints, dayOffset, locationGroup) {
     if (currentFlag) currentSpeedKmh = middayCurrentVel;
   }
 
-  return { checks, score, status, rawMax, bestWindow, tideAgrees, tideTimes: tideResult.turnsLabel || null, safeUntil, windSparkSVG, tempMax, tempMin, looksRainy, boatingBand, fishingBand, stormFlag, currentFlag, currentSpeedKmh, rainCapMm: rainCapped ? dailyRainTotal : null };
+  return { checks, score, status, rawMax, bestWindow, tideAgrees, tideTimes: tideResult.turnsLabel || null, safeUntil, windSparkSVG, tempMax, tempMin, sunriseStr, sunsetStr, looksRainy, boatingBand, fishingBand, stormFlag, currentFlag, currentSpeedKmh, rainCapMm: rainCapped ? dailyRainTotal : null };
 }
 
 function capitalize(s) {
@@ -4220,8 +4227,25 @@ function buildCommentaryHTML(checks, moonData, sunRiseMin, sunSetMin, weather, d
   return `<div class="marker-lines">${lines.join("")}</div>`;
 }
 
+// Anchor icon for tideTimesHTML below (2026-12, Tod's call -- the ⚓ emoji
+// renders in its own fixed blue/black color on most platforms regardless
+// of the surrounding text's CSS color, so it stood out against the
+// .tide-times grey instead of blending in like the rest of the row).
+// Inline SVG with stroke="currentColor", same approach as the sunrise/moon
+// icons just below, so it always matches whatever color the row is.
+const ANCHOR_ICON_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:3px;"><circle cx="12" cy="5" r="2.5"/><line x1="12" y1="22" x2="12" y2="8"/><path d="M5 12H2a10 10 0 0 0 20 0h-3"/></svg>';
+
+// Sunrise/sunset icons for renderCard's sunPart below (2026-12, Tod's call
+// -- replaced the plain ↑/↓ arrows with small line-art glyphs matching a
+// reference image he sent: a sunrise glyph (rays/arc/horizon) and a
+// crescent moon with stars). Inline SVG with stroke/fill="currentColor"
+// so they pick up .heading-temp's grey automatically instead of carrying
+// their own color -- same reason the arrows didn't need one either.
+const SUNRISE_ICON_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" style="vertical-align:-2px;margin-right:3px;"><line x1="12" y1="2" x2="12" y2="6"/><line x1="5" y1="9" x2="7.3" y2="11.3"/><line x1="19" y1="9" x2="16.7" y2="11.3"/><path d="M6 18a6 6 0 0 1 12 0"/><line x1="2" y1="18" x2="22" y2="18"/></svg>';
+const MOON_ICON_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="none" style="vertical-align:-2px;margin-right:3px;"><path d="M15.5 2.5a8 8 0 1 0 6 13.6A9.5 9.5 0 0 1 15.5 2.5z"/><circle cx="20" cy="5.5" r="1"/><circle cx="17" cy="10" r="0.7"/></svg>';
+
 function renderCard(dateStr, result, extraClass, headingHTML, locationName, dayLabel) {
-  const { status, score, tideTimes, safeUntil, windSparkSVG, tempMax, tempMin, looksRainy, stormFlag, currentFlag, currentSpeedKmh, rainCapMm } = result;
+  const { status, score, tideTimes, safeUntil, windSparkSVG, tempMax, tempMin, sunriseStr, sunsetStr, looksRainy, stormFlag, currentFlag, currentSpeedKmh, rainCapMm } = result;
   // Share data lives on the pill itself (data-share, JSON) rather than a
   // separate button -- see buildShareText/shareCard. NO-DATA days have
   // nothing worth sharing, so the pill stays inert for those.
@@ -4232,7 +4256,7 @@ function renderCard(dateStr, result, extraClass, headingHTML, locationName, dayL
   // The Scoring dropdown's own Wave Height row already uses 🌊, so reusing
   // that (or the same-family 🌙) here risked one icon meaning two different
   // things on the card. ⚓ is unambiguous and unused elsewhere on the card.
-  const tideTimesHTML = tideTimes ? `<div class="tide-times">⚓ ${tideTimes}</div>` : "";
+  const tideTimesHTML = tideTimes ? `<div class="tide-times">${ANCHOR_ICON_SVG}${tideTimes}</div>` : "";
   // Storm risk / wind-against-current (2026-11, "implement") -- card-level
   // safety/caution banners, positioned after tide times and before
   // "safe until", matching the approved mockup. CAPE is never named to the
@@ -4276,6 +4300,24 @@ function renderCard(dateStr, result, extraClass, headingHTML, locationName, dayL
   const tempPart = (tempMax != null || tempMin != null)
     ? `${tempMin != null ? Math.round(tempMin) + "°" : "–"} / ${tempMax != null ? Math.round(tempMax) + "°" : "–"}`
     : "";
+  // Dawn/dusk times (2026-12, Tod's call) -- folded into the same grey
+  // heading-temp span rather than a new line/element, same reasoning as
+  // temp living here (saves a line of card height). Sunrise/moon line-art
+  // icons (SUNRISE_ICON_SVG/MOON_ICON_SVG above) rather than plain ↑/↓ --
+  // Tod sent a reference image and picked these over the arrows after
+  // seeing both mocked side by side.
+  // white-space:nowrap on the whole phrase (icons + both times + the dot
+  // between them) keeps it as one unit (2026-12, Tod's call: "sun up and
+  // down times not displaying properly" -- a real screenshot showed the
+  // line wrapping mid-pair, "↑4:45am ·" stranded on one line and
+  // "↓6:29pm" alone on the next). Without this, the browser can break at
+  // any of the plain spaces in that phrase; now the whole sun part either
+  // fits on the heading line or wraps to its own line as a whole -- it can
+  // still wrap AWAY from temp (the space right before this span stays
+  // breakable), just never apart from itself.
+  const sunPart = (sunriseStr || sunsetStr)
+    ? `<span style="white-space:nowrap;">${SUNRISE_ICON_SVG}${sunriseStr} · ${MOON_ICON_SVG}${sunsetStr}</span>`
+    : "";
   // Temp moved onto the same line as the day heading (2026-09, Tod's call)
   // -- saves a full line of card height versus its own row below. headingHTML
   // always arrives from load() as a plain "<h3 ...>Label</h3>" string, so
@@ -4283,7 +4325,7 @@ function renderCard(dateStr, result, extraClass, headingHTML, locationName, dayL
   // needing a second element or a change to how load() builds that string.
   const headingWithTempHTML = headingHTML.replace(
     /<\/h3>\s*$/,
-    ` <span class="heading-temp">${weatherIcon}${tempPart ? " " + tempPart : ""}</span></h3>`
+    ` <span class="heading-temp">${weatherIcon}${tempPart ? " " + tempPart : ""}${sunPart ? " · " + sunPart : ""}</span></h3>`
   );
   const safeUntilHTML = safeUntil
     ? `<div class="safe-until ${safeUntil.crossHour == null ? "safe-until-good" : ""}">🕒 ${safeUntil.text}${SHOW_WIND_SPARKLINE ? windSparkSVG : ""}</div>`
