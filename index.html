@@ -182,6 +182,31 @@
      row wraps to two lines (the two toggles, then Save for offline + See
      Top 10), and without this each wrapped line sat flush against the
      left edge instead of centering itself as its own group. */
+  /* Live wind map (2026-11, Tod's call; switched to a full-screen view
+     2026-12, Tod's call -- see the HTML comments by #windyLinkRow and
+     #windyView). This is now two things: a small nav row sitting under the
+     forecast row on the dashboard, and the view it opens. */
+  .windy-link-row {
+    background: #1f2937; border-radius: 14px; padding: 14px 16px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.4); margin: 14px 0 0 0;
+    display: flex; align-items: center; justify-content: space-between;
+    cursor: pointer;
+  }
+  .windy-link-label { font-size: 14px; font-weight: 700; color: #e5e7eb; display: flex; align-items: center; gap: 7px; }
+  .windy-link-chev { color: #9ca3af; font-size: 16px; }
+  .windy-view-title { margin: 0 0 14px 0; }
+  /* Fixed 480px rather than a viewport-relative height -- Tod's whole
+     reason for this view existing is "more room to view full size", and a
+     plain px height keeps that room consistent instead of shrinking back
+     down on a short/landscape viewport the way 100vh-based sizing would. */
+  #windyFrame {
+    width: 100%; height: 480px; border: none; border-radius: 10px;
+    background: #111; display: block;
+  }
+  .windy-credit { margin-top: 10px; font-size: 11px; color: #9ca3af; }
+  .windy-credit a { color: #60a5fa; }
+  .windy-offline-note { margin-top: 6px; font-size: 11.5px; color: #9ca3af; font-style: italic; }
+
   .pref-pills { display: flex; gap: 8px; margin: 4px 0 14px 0; flex-wrap: wrap; justify-content: center; }
   .pref-pill {
     display: inline-flex; align-items: center; gap: 6px;
@@ -647,6 +672,25 @@
        single-line case -- kept here too since it's harmless and keeps this
        block's intent self-contained. */
     .pref-pills { max-width: 920px; margin-left: auto; margin-right: auto; justify-content: center; }
+    /* Live wind map nav row -- same stretch-to-1400px problem as
+       .pref-pills/.link-button above, so it gets the same treatment to
+       stay aligned under the 920px card grid. The full-screen view itself
+       (#windyView) gets its own matching cap just below: unlike the old
+       inline card, nothing here needs to match the grid pixel-for-pixel
+       anymore, this is just so the view's content doesn't stretch
+       uselessly wide on a desktop display. */
+    .windy-link-row { max-width: 920px; margin-left: auto; margin-right: auto; }
+    #windyView { max-width: 920px; margin-left: auto; margin-right: auto; text-align: left; }
+    /* #windyViewNote is a .gauge-note, which the general rule just above
+       (select, .search-row, .gauge-note, #searchStatus) centers as a
+       block via margin:auto at this width -- fine for the narrow notes
+       that rule was written for, but here it left the text looking
+       centered (its 420px box floating in the middle of #windyView)
+       even though #windyView itself is text-align:left, same as the
+       title and back button above it (Tod's call -- flagged from a real
+       screenshot). Overriding both the auto-centering and the 420px cap
+       here so it hugs the same left edge as everything else in this view. */
+    #windyViewNote { margin-left: 0; margin-right: 0; max-width: none; }
     /* Without width:100% here, .link-button sits centered at whatever width .main
        allows — and for the <button> one (Plan a Crossing), it shrinks to its own text
        and centers around that, since buttons don't auto-stretch to fill a block box
@@ -857,6 +901,23 @@
     <div class="skeleton-row"><div class="skeleton-card"></div><div class="skeleton-card"></div><div class="skeleton-card"></div></div>
   </div>
   <div id="loadStatus" style="text-align:center;font-size:12px;color:#9ca3af;margin:8px 0 0 0;"></div>
+
+  <!-- Live wind map (2026-11, Tod's call: revisiting the Windy embed an
+       early version of the app had). Originally an inline <details> card
+       right here, but that meant matching its width exactly against the
+       920px card grid above it at every breakpoint -- Tod flagged it as
+       "not sizing properly" even after a first width fix, and a residual
+       few-px mismatch remained unexplained. Switched (2026-12, Tod's call:
+       "can it open in a new screen so it has more room... that would avoid
+       the sizing problem") to a full-screen view instead, same swap
+       mechanism as #bestSpotsView below -- see openWindyView()/
+       closeWindyView(). This row is now just a plain nav link into that
+       view, not a disclosure, so there's no width-matching to get right:
+       the view owns its own screen. -->
+  <div class="windy-link-row" id="windyLinkRow" role="button" tabindex="0">
+    <span class="windy-link-label">🗺️ Live wind, swell, rain maps</span>
+    <span class="windy-link-chev">›</span>
+  </div>
 
   <!-- Preference pills (2026-11, Tod's call) -- moved out of the old
        Preferences dropdown to sit directly under the cards, so toggling
@@ -1807,6 +1868,27 @@
     <div id="bestSpotsEmpty" class="gauge-note" style="display:none;">Couldn't score any locations just now — check your connection and reopen this screen to try again.</div>
   </div>
 
+  <!-- Live wind map, full-screen view (2026-12, Tod's call) -- same
+       back-button/view-swap pattern as #bestSpotsView above. The iframe's
+       src is only set in openWindyView() (via pointWindyFrameAtCurrentCoords()),
+       so a visitor who never opens this view still never pays for the
+       extra network request -- same lazy-load intent as the old inline
+       <details> had, just triggered by navigating here instead of
+       expanding in place. Re-pointed at the new lat/lon on every location
+       change while this view is open (see updateWindyMap() in load()),
+       same as before. The layer-switch note (2026-12, Tod's call) points
+       at Windy's own "Wind ▾" control baked into the embed itself (top
+       left of the map) -- that's Windy's UI, not ours, so this is just a
+       pointer to it rather than a control we're building. -->
+  <div id="windyView" style="display:none;">
+    <button id="backToDashboardFromWindyBtn" type="button" class="link-button">← Back to dashboard</button>
+    <h2 class="section-title windy-view-title" id="windyViewTitle">Live wind map</h2>
+    <div class="gauge-note" id="windyViewNote">Tap the layer button on the map (top left, starts on "Wind") to switch to swell, rain and other overlays.</div>
+    <iframe id="windyFrame" title="Live wind map" loading="lazy" allowfullscreen></iframe>
+    <div class="windy-credit">Powered by <a href="https://www.windy.com" target="_blank" rel="noopener">Windy.com</a></div>
+    <div class="windy-offline-note">Needs a live connection — not included in Save for offline.</div>
+  </div>
+
   <div class="app-footer">© 2026 Tod Campbell. All rights reserved — design and scoring logic are original work.</div>
 </div>
 
@@ -1980,6 +2062,33 @@ function updatePinButtonUI(key) {
   const label = !pinnable ? "Custom locations can't be pinned" : (pinned ? "Unpin this location" : "Pin this location");
   btn.setAttribute("aria-label", label);
   btn.title = label;
+}
+
+// Live wind map (2026-11, Tod's call; moved to its own full-screen view
+// 2026-12) -- lat/lon for whichever location is currently selected,
+// updated at the top of load() regardless of whether the weather/marine
+// fetch itself succeeds (the map doesn't depend on Open-Meteo at all). The
+// iframe's own src is only (re)written while #windyView is actually open
+// -- see openWindyView()/closeWindyView() below -- so switching through
+// several locations without ever opening the map costs zero extra network
+// requests, and opening it always shows whichever location is current at
+// that moment.
+let windyCoords = null;
+function updateWindyMap(lat, lon) {
+  windyCoords = { lat, lon };
+  const view = document.getElementById("windyView");
+  if (view && view.style.display !== "none") pointWindyFrameAtCurrentCoords();
+}
+function pointWindyFrameAtCurrentCoords() {
+  if (!windyCoords) return;
+  const frame = document.getElementById("windyFrame");
+  if (!frame) return;
+  const { lat, lon } = windyCoords;
+  frame.src = `https://embed.windy.com/embed2.html` +
+    `?lat=${lat}&lon=${lon}&detailLat=${lat}&detailLon=${lon}` +
+    `&zoom=11&level=surface&overlay=wind&product=ecmwf` +
+    `&menu=&message=true&marker=true&calendar=now&pressure=&type=map` +
+    `&location=coordinates&detail=true&metricWind=km%2Fh&metricTemp=%C2%B0C&radarRange=-1`;
 }
 
 // Set to false to drop the hourly wind chart and keep only the "safe until" sentence,
@@ -2348,6 +2457,23 @@ function openBestSpotsView() {
 
 function closeBestSpotsView() {
   document.getElementById("bestSpotsView").style.display = "none";
+  document.getElementById("dashboardView").style.display = "block";
+}
+
+function openWindyView() {
+  trackEvent("windy-map-opened");
+  document.getElementById("dashboardView").style.display = "none";
+  document.getElementById("crossingView").style.display = "none";
+  document.getElementById("windyView").style.display = "block";
+  const key = document.getElementById("locationSelect").value;
+  const loc = LOCATIONS[key];
+  document.getElementById("windyViewTitle").textContent =
+    "Live wind map" + (loc ? ` — ${loc.name}` : "");
+  pointWindyFrameAtCurrentCoords();
+}
+
+function closeWindyView() {
+  document.getElementById("windyView").style.display = "none";
   document.getElementById("dashboardView").style.display = "block";
 }
 
@@ -4269,6 +4395,7 @@ async function load() {
 
   try { localStorage.setItem(STORAGE_KEY, key); } catch (e) { /* storage unavailable, ignore */ }
   updatePinButtonUI(key);
+  updateWindyMap(lat, lon);
 
   const gaugeNote = document.getElementById("gaugeNote");
   gaugeNote.textContent = loc.distantGauge
@@ -4567,6 +4694,16 @@ document.getElementById("locationSearchInput").addEventListener("keydown", (e) =
   if (e.key === "Enter") { e.preventDefault(); searchLocation(); }
 });
 document.getElementById("locationSelect").addEventListener("change", load);
+// Live wind map (2026-11, Tod's call; full-screen view 2026-12) -- the nav
+// row opens the dedicated view; Enter/Space work too since it's a
+// role="button" div, not a real <button>, for the chevron layout the mock
+// used. The iframe's src is only written in openWindyView() (never loads
+// for a visitor who never opens it) -- see openWindyView()/closeWindyView().
+document.getElementById("windyLinkRow").addEventListener("click", openWindyView);
+document.getElementById("windyLinkRow").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openWindyView(); }
+});
+document.getElementById("backToDashboardFromWindyBtn").addEventListener("click", closeWindyView);
 document.getElementById("pinLocationBtn").addEventListener("click", () => {
   const select = document.getElementById("locationSelect");
   const key = select.value;
