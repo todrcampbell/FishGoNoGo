@@ -185,12 +185,16 @@
   /* Live wind map (2026-11, Tod's call; switched to a full-screen view
      2026-12, Tod's call -- see the HTML comments by #windyLinkRow and
      #windyView). This is now two things: a small nav row sitting under the
-     forecast row on the dashboard, and the view it opens. */
+     forecast row on the dashboard, and the view it opens. Shared by
+     #chartLinkRow too (2026-12, Tod's call) -- same look for a different
+     kind of row (a plain outbound <a>, not an in-app view), so
+     text-decoration is reset here since only the div version needed none
+     by default. */
   .windy-link-row {
     background: #1f2937; border-radius: 14px; padding: 14px 16px;
     box-shadow: 0 4px 12px rgba(0,0,0,0.4); margin: 14px 0 0 0;
     display: flex; align-items: center; justify-content: space-between;
-    cursor: pointer;
+    cursor: pointer; text-decoration: none;
   }
   .windy-link-label { font-size: 14px; font-weight: 700; color: #e5e7eb; display: flex; align-items: center; gap: 7px; }
   .windy-link-chev { color: #9ca3af; font-size: 16px; }
@@ -918,6 +922,24 @@
     <span class="windy-link-label">🗺️ Live wind, swell, rain maps</span>
     <span class="windy-link-chev">›</span>
   </div>
+
+  <!-- Marine chart link-out (2026-12, Tod's call, after discussing Wavve
+       Boating's free chart viewer) -- a plain outbound link, not an
+       embed/view like the wind map. Wavve's own Terms of Service read
+       awkwardly for embedding their chart in another app ("non-commercial
+       use only", "may not make the Services available to any third
+       party"), even though nothing technical stops it -- a plain link to
+       their own site, same as the "Powered by Windy.com" credit link
+       already does, sidesteps that entirely rather than relying on a
+       grey-area reading. href is set per-location in updateChartLink()
+       (called from load(), same as updateWindyMap()); zoom is fixed at 13
+       (close enough to make out individual markers/soundings at a single
+       fishing spot) rather than exposed as a setting -- revisit if Tod
+       wants a different default. -->
+  <a class="windy-link-row" id="chartLinkRow" href="#" target="_blank" rel="noopener">
+    <span class="windy-link-label">⚓ Marine chart</span>
+    <span class="windy-link-chev">↗</span>
+  </a>
 
   <!-- Preference pills (2026-11, Tod's call) -- moved out of the old
        Preferences dropdown to sit directly under the cards, so toggling
@@ -2089,6 +2111,23 @@ function pointWindyFrameAtCurrentCoords() {
     `&zoom=11&level=surface&overlay=wind&product=ecmwf` +
     `&menu=&message=true&marker=true&calendar=now&pressure=&type=map` +
     `&location=coordinates&detail=true&metricWind=km%2Fh&metricTemp=%C2%B0C&radarRange=-1`;
+}
+
+// Marine chart link-out (2026-12, Tod's call) -- a plain outbound link to
+// Wavve Boating's free chart viewer, not an embed (see the HTML comment by
+// #chartLinkRow for why: their Terms of Service read awkwardly for
+// embedding, so this just sends the user to Wavve's own site instead,
+// same as the Windy.com credit link already does). URL path is
+// lon/lat/zoom -- confirmed against the viewer's own "Improve this map"
+// link, which echoes the same coordinates back in that order. Updated at
+// the top of load(), same timing as updateWindyMap(), so the link is
+// always current even though nothing is fetched until it's actually
+// clicked.
+const CHART_VIEWER_ZOOM = 13;
+function updateChartLink(lat, lon) {
+  const link = document.getElementById("chartLinkRow");
+  if (!link) return;
+  link.href = `https://chartviewer.wavveboating.com/${lon}/${lat}/${CHART_VIEWER_ZOOM}`;
 }
 
 // Set to false to drop the hourly wind chart and keep only the "safe until" sentence,
@@ -4396,6 +4435,7 @@ async function load() {
   try { localStorage.setItem(STORAGE_KEY, key); } catch (e) { /* storage unavailable, ignore */ }
   updatePinButtonUI(key);
   updateWindyMap(lat, lon);
+  updateChartLink(lat, lon);
 
   const gaugeNote = document.getElementById("gaugeNote");
   gaugeNote.textContent = loc.distantGauge
@@ -4704,6 +4744,11 @@ document.getElementById("windyLinkRow").addEventListener("keydown", (e) => {
   if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openWindyView(); }
 });
 document.getElementById("backToDashboardFromWindyBtn").addEventListener("click", closeWindyView);
+// Marine chart link-out (2026-12) -- plain <a target="_blank">, so the
+// default click behavior (open the href, already set by updateChartLink())
+// does the navigation; this listener only adds the usage-tracking event,
+// same pattern as feedbackLink below.
+document.getElementById("chartLinkRow").addEventListener("click", () => trackEvent("chart-viewer-opened"));
 document.getElementById("pinLocationBtn").addEventListener("click", () => {
   const select = document.getElementById("locationSelect");
   const key = select.value;
