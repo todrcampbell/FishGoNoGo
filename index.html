@@ -211,14 +211,23 @@
   .windy-credit a { color: #60a5fa; }
   .windy-offline-note { margin-top: 6px; font-size: 11.5px; color: #9ca3af; font-style: italic; }
 
-  .pref-pills { display: flex; gap: 8px; margin: 4px 0 14px 0; flex-wrap: wrap; justify-content: center; }
+  /* Scoring-preference chips (2026-09 original; 2026-12, Tod's call: moved
+     from always-visible pill capsules under the cards into the new
+     "Settings" card below, stacked one per line instead of wrapped inline
+     pills, each with its own ⓘ tooltip -- see .settings-card-toggle and
+     .info-dot/.tooltip-bubble below). Full-width rows read better stacked
+     than capsules do, and match the slider rows they now sit above in the
+     same panel. */
+  .pref-pills-inline { display: flex; flex-direction: column; gap: 8px; margin: 0 0 22px 0; }
   .pref-pill {
-    display: inline-flex; align-items: center; gap: 6px;
-    font-size: 12.5px; font-weight: 600; color: #9ca3af;
-    background: #1a2230; border: 1px solid #374151; border-radius: 999px;
-    padding: 7px 13px 7px 10px; cursor: pointer; user-select: none;
+    display: flex; align-items: center; justify-content: space-between; gap: 9px;
+    font-size: 13.5px; font-weight: 600; color: #9ca3af;
+    background: #161b22; border: 1px solid #374151; border-radius: 10px;
+    padding: 11px 14px; cursor: pointer; user-select: none;
+    position: relative; /* anchors this row's .tooltip-bubble */
   }
-  .pref-pill input { width: 15px; height: 15px; cursor: pointer; accent-color: #34d399; margin: 0; }
+  .pref-pill-main { display: flex; align-items: center; gap: 9px; }
+  .pref-pill input { width: 15px; height: 15px; cursor: pointer; accent-color: #34d399; margin: 0; flex-shrink: 0; }
   .pref-pill:has(input:checked) { color: #6ee7b7; border-color: rgba(52,211,153,0.5); background: rgba(52,211,153,0.08); }
 
   /* .action-pill removed (2026-11, Tod's call) -- Save-for-offline and See
@@ -470,29 +479,62 @@
   }
   .species-toggle[open] summary::before, .bite-toggle[open] summary::before, .commentary-toggle[open] summary::before { transform: rotate(90deg); }
   .species-toggle .commentary, .bite-toggle .commentary, .commentary-toggle .commentary { margin: 8px 0 0 0; }
-  /* Risk & boat settings drawer (2026-11, Tod's call) -- same collapsed-
-     disclosure chevron/border treatment as .species-toggle/.bite-toggle/
-     .commentary-toggle above, kept as its own rule set since it sits at the
-     page level (under the chip row) rather than inside a forecast card, and
-     its body holds sliders rather than a .commentary text block. */
-  .settings-toggle { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.08); }
-  .settings-toggle summary {
-    cursor: pointer; list-style: none; font-size: 13px; color: #e5e7eb;
-    display: flex; align-items: center; gap: 7px; padding: 2px 0;
+  /* Settings card (2026-11 as "Risk & boat settings" buried at the bottom of
+     Actions; 2026-12, Tod's call -- consolidated with the 3 scoring-
+     preference chips above into one "Settings" row placed after the wind
+     map/marine chart links, so it's discoverable as a third row in that
+     same nav-link group rather than hidden in a long guide list. Reuses
+     .windy-link-row's card chrome for the <summary> (same background/
+     radius/shadow as its own card below) so it visually reads as a sibling
+     of those two rows; .windy-link-chev rotates on [open] the same way the
+     old ▸ marker used to, just the chevron glyph instead of a triangle to
+     match its new neighbours. */
+  .settings-card-toggle {
+    background: #1f2937; border-radius: 14px; padding: 14px 16px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.4); margin: 10px 0 0 0;
   }
-  .settings-toggle summary::-webkit-details-marker { display: none; }
-  .settings-toggle summary::before {
-    content: "▸"; display: inline-block; color: #9ca3af; font-size: 11px;
-    transition: transform 0.15s ease;
+  .settings-card-toggle summary {
+    cursor: pointer; list-style: none;
+    display: flex; align-items: center; justify-content: space-between;
   }
-  .settings-toggle[open] summary::before { transform: rotate(90deg); }
-  .settings-body { margin: 14px 2px 4px 2px; max-width: 420px; }
-  .slider-row { margin: 0 0 26px 0; }
-  .slider-row:last-child { margin-bottom: 4px; }
-  .slider-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 2px; }
+  .settings-card-toggle summary::-webkit-details-marker { display: none; }
+  .settings-card-toggle .windy-link-chev { display: inline-block; transition: transform 0.15s ease; }
+  .settings-card-toggle[open] .windy-link-chev { transform: rotate(90deg); }
+  .settings-card-toggle-body { margin-top: 16px; }
+  .slider-row { margin: 0 0 20px 0; }
+  .slider-row:last-child { margin-bottom: 0; }
+  .slider-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
   .slider-label { font-size: 13px; font-weight: 600; color: #e5e7eb; }
   .slider-value { font-size: 12.5px; font-weight: 700; color: #6ee7b7; }
-  .slider-sub { font-size: 11.5px; color: #9ca3af; margin: 2px 0 12px 0; line-height: 1.4; }
+  /* .slider-sub (always-visible explanatory sentence under each slider)
+     replaced (2026-12, Tod's call: "use a tool tip for instructions") by
+     .info-dot + .tooltip-bubble below -- same copy, shown on tap instead of
+     permanently, which is most of why this panel got more compact. Shared
+     by the slider rows AND the pref-pill chips above (2026-12, "add tool
+     tips to the chips to explain how they vary results") -- one pattern,
+     wired up once in JS (see the shared .info-dot listener near
+     initRiskBoatSettings), not five separate ad-hoc tooltips. */
+  .slider-label-wrap { display: flex; align-items: center; gap: 6px; position: relative; }
+  .info-dot {
+    width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0;
+    background: #374151; color: #9ca3af; border: none;
+    font-size: 10.5px; font-weight: 700; line-height: 16px; text-align: center;
+    cursor: pointer; padding: 0; font-family: Georgia, serif; font-style: italic;
+  }
+  .info-dot.is-active { background: #34d399; color: #0d1117; }
+  .tooltip-bubble {
+    display: none; position: absolute; top: calc(100% + 6px); left: 0; z-index: 5;
+    background: #0d1117; border: 1px solid #374151; border-radius: 10px;
+    padding: 10px 12px; width: 240px; max-width: calc(100vw - 64px);
+    font-size: 11.5px; color: #cbd5e1; line-height: 1.4;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.5);
+  }
+  .tooltip-bubble::before {
+    content: ""; position: absolute; top: -5px; left: 10px;
+    width: 9px; height: 9px; background: #0d1117;
+    border-left: 1px solid #374151; border-top: 1px solid #374151;
+    transform: rotate(45deg);
+  }
   input[type="range"] {
     width: 100%; margin: 0; cursor: pointer;
     -webkit-appearance: none; appearance: none;
@@ -621,8 +663,9 @@
      child is the "Guides" .section-heading above, not a .species-toggle,
      so that override no longer matches anything and is dead weight. The
      "Set risk tolerance and boat length" drawer briefly lived here as the
-     first child too, then moved into Actions (Tod's call) -- see its
-     .settings-toggle markup under Actions, just above "Share the app". */
+     first child too, then moved into Actions (Tod's call), then (2026-12)
+     out of Actions entirely into its own .settings-card-toggle row after
+     the wind map/marine chart links -- see that markup there now. */
   .kpi-item { font-size: 13px; margin-bottom: 10px; line-height: 1.4; }
   .info { margin-top: 10px; font-size: 0.85rem; color: #9ca3af; }
   .swipe-hint { font-size: 0.8rem; color: #9ca3af; margin: -4px 0 8px 0; }
@@ -667,23 +710,14 @@
        row -- so the whole line just hides at this width. */
     .swipe-hint { display: none; }
     .kpi-summary { max-width: 760px; margin-left: auto; margin-right: auto; text-align: left; }
-    /* Same reasoning as .link-button below: without an explicit max-width
-       here, .pref-pills stretches to fill .main's full width (up to 1400px)
-       and its contents, being left-justified by default, end up pinned to
-       the far-left edge of the page instead of sitting under the centered
-       card grid. justify-content:center is also set on the base rule now
-       (2026-11) so mobile's wrapped lines center too, not just this wide
-       single-line case -- kept here too since it's harmless and keeps this
-       block's intent self-contained. */
-    .pref-pills { max-width: 920px; margin-left: auto; margin-right: auto; justify-content: center; }
-    /* Live wind map nav row -- same stretch-to-1400px problem as
-       .pref-pills/.link-button above, so it gets the same treatment to
-       stay aligned under the 920px card grid. The full-screen view itself
-       (#windyView) gets its own matching cap just below: unlike the old
-       inline card, nothing here needs to match the grid pixel-for-pixel
-       anymore, this is just so the view's content doesn't stretch
-       uselessly wide on a desktop display. */
-    .windy-link-row { max-width: 920px; margin-left: auto; margin-right: auto; }
+    /* Live wind map / marine chart / Settings nav rows -- same reasoning as
+       .link-button below: without an explicit max-width here, these stretch
+       to fill .main's full width (up to 1400px) instead of staying aligned
+       under the 920px card grid above them. .pref-pills' own version of
+       this rule is gone along with the always-visible chip row itself
+       (2026-12, Tod's call) -- its chips live inside .settings-card-toggle
+       now, which gets the same treatment as its two siblings here. */
+    .windy-link-row, .settings-card-toggle { max-width: 920px; margin-left: auto; margin-right: auto; }
     #windyView { max-width: 920px; margin-left: auto; margin-right: auto; text-align: left; }
     /* #windyViewNote is a .gauge-note, which the general rule just above
        (select, .search-row, .gauge-note, #searchStatus) centers as a
@@ -789,10 +823,13 @@
        under Moreton Island), "Bribie Island" (every spot in and around the
        island, including Caboolture River -- its mouth is near Beachmere/
        Deception Bay, right next to this cluster, not near Brisbane -- and
-       Pumicestone Passage, kept in this group rather than dropped: it's the
-       channel *between* Bribie and the mainland, a functionally different
-       kind of spot from the four shore points here, and the only one
-       carrying the distantGauge tide-accuracy caveat), "Moreton Island",
+       Gallagher Point (named "Pumicestone Passage" until 2026-12, when Tod
+       flagged its GPS coordinates actually sit closest to Gallagher Point
+       -- same spot, more accurate name), kept in this group rather than
+       dropped: it's a point *within* the channel between Bribie and the
+       mainland, a functionally different kind of spot from the four shore
+       points here, and the only one carrying the distantGauge
+       tide-accuracy caveat), "Moreton Island",
        "Reefs" (labels trimmed 2026-09, Tod's call, to just the name --
        Turners/Harry Atkinsons/North Moreton/Curtin -- rather than repeating
        "Artificial Reef" on every option), and "Beacons". Fisherman's Island
@@ -820,7 +857,7 @@
       <option value="woodybay">Woody Bay</option>
       <option value="woorim">Woorim</option>
       <option value="caboolture">Caboolture River</option>
-      <option value="pumicestone">Pumicestone Passage</option>
+      <option value="pumicestone">Gallagher Point</option>
     </optgroup>
     <optgroup label="Moreton Island">
       <option value="bulwer">Bulwer</option>
@@ -941,31 +978,122 @@
     <span class="windy-link-chev">↗</span>
   </a>
 
-  <!-- Preference pills (2026-11, Tod's call) -- moved out of the old
-       Preferences dropdown to sit directly under the cards, so toggling
-       one and watching load() re-score the cards right above is immediate
-       rather than buried at the bottom of a long guide list. Same
-       #rainPrefToggle/#wavePrefToggle ids and change listeners as before
-       -- only the surrounding markup changed, see .pref-pill CSS above.
-       Cache all locations / See Top 10 moved OUT of this row (2026-11,
-       Tod's call: "less clutter, minimalist") -- they're one-shot,
-       non-scoring actions, not preferences, so they now live as icon
-       buttons next to the pin button instead (see .location-row above).
-       This row holds only the three scoring-preference toggles now. -->
-  <div class="pref-pills">
-    <label class="pref-pill">
-      <input type="checkbox" id="rainPrefToggle">
-      Light rain helps bite
-    </label>
-    <label class="pref-pill">
-      <input type="checkbox" id="wavePrefToggle">
-      Sheltered
-    </label>
-    <label class="pref-pill">
-      <input type="checkbox" id="surfToggle">
-      Surf
-    </label>
-  </div>
+  <!-- Settings (2026-11 as the always-visible "Preference pills" row plus a
+       separate "Risk & boat settings" drawer buried at the bottom of
+       Actions; 2026-12, Tod's call -- consolidated into one "Settings" row
+       here, right after the wind map/marine chart links above, so all four
+       scoring-affecting preferences live in one discoverable place instead
+       of split across two spots. Collapsed by default via <details>, same
+       mechanism .species-toggle/.settings-toggle elsewhere already use.
+
+       Known trade-off, flagged to and accepted by Tod: the three chips
+       below used to be always-visible specifically so toggling one and
+       watching load() re-score the cards right above was immediate (that
+       was the Nov reasoning for pulling them out of a dropdown in the first
+       place). Folding them back into a collapsed panel means a user has to
+       open Settings, flip a chip, then close it to see the card re-score --
+       a real reversal of that call, not just a visual move. Tod weighed
+       the tidier dashboard against that extra tap and chose to proceed.
+
+       Chip wording (2026-12, Tod's call): "Sheltered"/"Surf" reworded as
+       first-person statements ("I'm fishing sheltered"/"I'm fishing surf")
+       -- clearer than a bare adjective floating next to a checkbox.
+       "Light rain helps bite" left as-is, already reads as a statement.
+       Stacked one per line (2026-12, Tod's call) rather than wrapped inline
+       capsules, each with its own ⓘ -- see .pref-pill CSS above and the
+       .info-dot listener near initRiskBoatSettings below for how the
+       tooltip itself opens/closes. Same #rainPrefToggle/#wavePrefToggle/
+       #surfToggle ids and change listeners as before; only the surrounding
+       markup and copy changed.
+
+       Risk tolerance ticks (2026-12, Tod's call: "Risk slider 1-5") show
+       plain numbers now instead of RISK_TOLERANCE_LABELS' named steps
+       ("Little kids"/"Grandad"/etc.) -- those names stay defined in JS
+       (purely as documentation for what each index means) but are no
+       longer shown in the UI. Boat length ticks show its existing m values
+       (0/2/3.5/5/7m, unchanged from today -- an earlier round floated new
+       values of 0/3/5/7/9m, but Tod asked to keep the current ones) instead
+       of BOAT_LENGTH_OPTIONS' named labels ("Shore"/"Kayak"/etc.), same
+       reasoning. "Boat length" also stays the control's name -- "Hull" was
+       tried and flagged as a slight mismatch (hull covers shape/draft too,
+       not just length) before Tod settled back on the original.
+
+       Both sliders' always-visible .slider-sub sentence is now an ⓘ
+       tooltip instead (2026-12, Tod's call: "use a tool tip for
+       instructions") -- same copy, shown on tap rather than permanently,
+       which is most of what made this panel compact enough to live up
+       here rather than buried in Actions. Boat length's two sub-text
+       variants (Shore vs. everything else) collapsed into one tooltip
+       sentence that covers both cases, rather than switching text on
+       every slider move the way #boatLengthSub used to. -->
+  <details class="settings-card-toggle" id="settingsCardToggle">
+    <summary>
+      <span class="windy-link-label">⚙️ Settings</span>
+      <span class="windy-link-chev">›</span>
+    </summary>
+    <div class="settings-card-toggle-body">
+
+      <div class="pref-pills-inline">
+        <label class="pref-pill">
+          <span class="pref-pill-main"><input type="checkbox" id="rainPrefToggle">Light rain helps bite</span>
+          <button class="info-dot" type="button" aria-label="What this does">i</button>
+          <div class="tooltip-bubble">Changes how rain is scored. Off: any rain lowers the score, dry at dawn and dusk scores highest. On: light rain at dawn or dusk scores just as well as dry — folklore says it can trigger a bite. Moderate or heavy rain still scores down either way.</div>
+        </label>
+        <label class="pref-pill">
+          <span class="pref-pill-main"><input type="checkbox" id="wavePrefToggle">I'm fishing sheltered</span>
+          <button class="info-dot" type="button" aria-label="What this does">i</button>
+          <div class="tooltip-bubble">Drops Wave height out of the score entirely instead of scoring it against the open-bay ceiling — the rest of the checks share the full 100 points. Use this for a creek, river, or other spot swell doesn't reach.</div>
+        </label>
+        <label class="pref-pill">
+          <span class="pref-pill-main"><input type="checkbox" id="surfToggle">I'm fishing surf</span>
+          <button class="info-dot" type="button" aria-label="What this does">i</button>
+          <div class="tooltip-bubble">Shortcut for the Boat length slider below: turning this on sets it to 0m (Shore), so the wave-height safety ceiling no longer applies. Turning it off resets Boat length to 5m.</div>
+        </label>
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-head">
+          <span class="slider-label-wrap">
+            <span class="slider-label">Risk tolerance</span>
+            <button class="info-dot" type="button" aria-label="What this does">i</button>
+            <div class="tooltip-bubble">How harsh wind, wave and rain are scored once conditions turn marginal. Tide and pressure don't change — those are about the fish, not you.</div>
+          </span>
+          <span class="slider-value" id="riskToleranceValue"></span>
+        </div>
+        <input type="range" min="0" max="4" step="1" id="riskToleranceSlider" aria-label="Risk tolerance">
+        <div class="tick-row" id="riskToleranceTicks">
+          <span>1</span>
+          <span>2</span>
+          <span>3</span>
+          <span>4</span>
+          <span>5</span>
+        </div>
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-head">
+          <span class="slider-label-wrap">
+            <span class="slider-label">Boat length</span>
+            <button class="info-dot" type="button" aria-label="What this does">i</button>
+            <div class="tooltip-bubble">Sets the wave-height ceiling for a safe trip. 0m (shore) selects out of it entirely — wave height stays comfort-only, no safety cutoff.</div>
+          </span>
+          <span class="slider-value" id="boatLengthValue"></span>
+        </div>
+        <input type="range" min="0" max="4" step="1" id="boatLengthSlider" aria-label="Boat length">
+        <div class="tick-row" id="boatLengthTicks">
+          <span>0m</span>
+          <span>2m</span>
+          <span>3.5m</span>
+          <span>5m</span>
+          <span>7m</span>
+        </div>
+      </div>
+
+      <button type="button" class="action-btn" id="resetFormulaBtn">Reset to standard scoring</button>
+      <div class="gauge-note" id="resetFormulaStatus" style="margin:6px 0 0 0;"></div>
+
+    </div>
+  </details>
 
   <div class="kpi-summary">
     <!-- Collapsed dropdown (2026-09, Tod's call) -- reuses the same small
@@ -1006,14 +1134,14 @@
         <details class="species-sub-toggle">
           <summary>Wind — 25 pts</summary>
           <div class="commentary">
-            <div class="kpi-item">Dawn and sunset wind speed are each scored, then averaged — calmer always scores higher here, since this check is about comfort and safety on the water, not the bite itself. Worth knowing: a bit of wind can actually help fishing — surface chop gives fish cover and confidence to feed, and windward shorelines collect bait ("find the bait, find the fish") — so a lower score here isn't necessarily a worse bite, just a rougher ride. Gusts are shown alongside for reference but aren't scored — the "safe until" note below can flag a gust spike separately. The Risk tolerance slider (in "Set risk tolerance and boat length", under Actions) stretches or tightens these breakpoints; it defaults to "She'll be right", which leaves them exactly as described here.</div>
+            <div class="kpi-item">Dawn and sunset wind speed are each scored, then averaged — calmer always scores higher here, since this check is about comfort and safety on the water, not the bite itself. Worth knowing: a bit of wind can actually help fishing — surface chop gives fish cover and confidence to feed, and windward shorelines collect bait ("find the bait, find the fish") — so a lower score here isn't necessarily a worse bite, just a rougher ride. Gusts are shown alongside for reference but aren't scored — the "safe until" note below can flag a gust spike separately. The Risk tolerance slider (in Settings, just under the wind map and marine chart links) stretches or tightens these breakpoints; it defaults to 3, which leaves them exactly as described here.</div>
           </div>
         </details>
 
         <details class="species-sub-toggle">
           <summary>Wave Height — 20 pts</summary>
           <div class="commentary">
-            <div class="kpi-item">Comfort ceiling and "turn back" limit are both set from the Boat length slider (in "Set risk tolerance and boat length", under Actions) using a common boating rule of thumb — turn back around 30% of boat length, comfort at half that. Defaults to a 5m "Family boat" (turn back 1.5m, comfort 0.75m) if you never touch the slider. Full marks well below the comfort line, tapering steadily to 0 pts at the turn-back line — except at "Shore", which has no capsize risk and so no turn-back cutoff at all. The Risk tolerance slider stretches or tightens these same breakpoints. Not relevant off the open bay — check "Sheltered" above the cards to ignore it.</div>
+            <div class="kpi-item">Comfort ceiling and "turn back" limit are both set from the Boat length slider (in Settings, just under the wind map and marine chart links) using a common boating rule of thumb — turn back around 30% of boat length, comfort at half that. Defaults to 5m (turn back 1.5m, comfort 0.75m) if you never touch the slider. Full marks well below the comfort line, tapering steadily to 0 pts at the turn-back line — except at 0m (Shore), which has no capsize risk and so no turn-back cutoff at all. The Risk tolerance slider stretches or tightens these same breakpoints. Not relevant off the open bay — check "I'm fishing sheltered" in Settings to ignore it.</div>
           </div>
         </details>
 
@@ -1041,7 +1169,7 @@
         <details class="species-sub-toggle">
           <summary>Rain near dawn/dusk — 7 pts</summary>
           <div class="commentary">
-            <div class="kpi-item">Default: dry scores best (7 pts), rain scores worse. Check "Light rain helps bite" above the cards to switch to the other common angling view — light rain often helps the bite, only heavy rain scores low. Neither setting captures the finer detail some anglers use — overcast without rain can extend low-light feeding, dirty water pushes fish to rely on their lateral line over sight, and the edges where rain-dirtied water meets clean can turn into ambush zones after the rain itself has passed — this check only ever reads dry-vs-rain at that moment, not what the rain left behind. The Risk tolerance slider (in "Set risk tolerance and boat length", under Actions) stretches or tightens the mm thresholds either mode uses; it defaults to "She'll be right", which leaves them exactly as described here.</div>
+            <div class="kpi-item">Default: dry scores best (7 pts), rain scores worse. Check "Light rain helps bite" in Settings to switch to the other common angling view — light rain often helps the bite, only heavy rain scores low. Neither setting captures the finer detail some anglers use — overcast without rain can extend low-light feeding, dirty water pushes fish to rely on their lateral line over sight, and the edges where rain-dirtied water meets clean can turn into ambush zones after the rain itself has passed — this check only ever reads dry-vs-rain at that moment, not what the rain left behind. The Risk tolerance slider (in Settings, just under the wind map and marine chart links) stretches or tightens the mm thresholds either mode uses; it defaults to 3, which leaves them exactly as described here.</div>
           </div>
         </details>
 
@@ -1551,7 +1679,7 @@
             <tr><td class="loc">Woody Bay<span class="chan">weFish-AU</span></td><td class="watch"><a href="https://www.youtube.com/watch?v=IfLvba3JE3w" target="_blank" rel="noopener">Watch &#8594;</a></td></tr>
             <tr><td class="loc">Woorim<span class="chan">Land and Bay Fishing SEQ</span></td><td class="watch"><a href="https://www.youtube.com/watch?v=EN3PnqTevTg" target="_blank" rel="noopener">Watch &#8594;</a></td></tr>
             <tr><td class="loc">Caboolture River<span class="chan">Land and Bay Fishing SEQ</span></td><td class="watch"><a href="https://www.youtube.com/watch?v=CbFPfAMXvxI" target="_blank" rel="noopener">Watch &#8594;</a></td></tr>
-            <tr><td class="loc">Pumicestone Passage<span class="chan">weFish-AU</span></td><td class="watch"><a href="https://www.youtube.com/watch?v=TEyAWhLgQjw" target="_blank" rel="noopener">Watch &#8594;</a></td></tr>
+            <tr><td class="loc">Gallagher Point<span class="chan">weFish-AU</span></td><td class="watch"><a href="https://www.youtube.com/watch?v=TEyAWhLgQjw" target="_blank" rel="noopener">Watch &#8594;</a></td></tr>
           </table>
           <div class="sub-label">Moreton Island</div>
           <table class="video-table">
@@ -1700,78 +1828,16 @@
     </details>
 
     <!-- Cache all locations moved out of Actions (2026-11, Tod's call) --
-         now lives as the third chip in .pref-pills, right under the cards
-         (see above #cardsGrid), same #cacheAllLink id and click listener
-         as before. -->
+         now an icon button next to the pin button (see .location-row
+         above), same #cacheAllLink id and click listener as before. -->
 
-    <!-- Risk & boat settings (2026-11, Tod's call) -- two sliders, collapsed
-         by default, same .species-toggle-family disclosure pattern and
-         margin-top:22px spacing as the other Actions items above. Lived
-         briefly at the top of this panel, above "Guides"; moved here, as
-         the last item under Actions, and relabelled from "Risk & boat
-         settings" to "Set risk tolerance and boat length" (2026-11, Tod's
-         call). "Sheltered" above the cards is about the SPOT (is it
-         structurally calm); these two sliders are about the ANGLER/BOAT
-         (how exposed you personally are) -- Tod's call to keep them
-         genuinely separate settings, not merged.
-         "Surf" above the cards is not a separate stored flag -- it's a
-         shortcut straight into Boat length = Shore, wired in the script
-         below alongside the sliders themselves. Both sliders default to the
-         exact index that reproduces today's hardcoded behaviour untouched
-         (She'll be right / Family boat) -- see RISK_TOLERANCE_DEFAULT_INDEX /
-         BOAT_LENGTH_DEFAULT_INDEX and waveCeilings()/riskMultiplier() above.
-
-         "Reset to standard scoring" button (2026-11, Tod's call: "add a
-         reset button to turn off all settings that change the formula from
-         its standard") -- resets every scoring-affecting preference back to
-         its default in one tap, not just these two sliders: also the
-         "Light rain helps bite" and "Sheltered" chips above the cards
-         (prefersLightRain/ignoreWaveHeight), since those change the formula
-         too. Deliberately does NOT touch the pinned-locations list, the
-         last-viewed location, or the cached Best Spots data -- none of
-         those affect scoring, so a "back to standard" action has no
-         business clearing them. See resetFormulaToStandard() below. -->
-    <details class="settings-toggle" style="margin-top:22px;">
-      <summary>Set risk tolerance and boat length</summary>
-      <div class="settings-body">
-
-        <div class="slider-row">
-          <div class="slider-head">
-            <span class="slider-label">Risk tolerance</span>
-            <span class="slider-value" id="riskToleranceValue"></span>
-          </div>
-          <div class="slider-sub">How harsh wind, wave and rain are scored once conditions turn marginal. Tide and pressure don't change — those are about the fish, not you.</div>
-          <input type="range" min="0" max="4" step="1" id="riskToleranceSlider" aria-label="Risk tolerance">
-          <div class="tick-row" id="riskToleranceTicks">
-            <span>Little kids</span>
-            <span>Grandad</span>
-            <span>She'll be right</span>
-            <span>Harden up</span>
-            <span>Send it</span>
-          </div>
-        </div>
-
-        <div class="slider-row">
-          <div class="slider-head">
-            <span class="slider-label">Boat length</span>
-            <span class="slider-value" id="boatLengthValue"></span>
-          </div>
-          <div class="slider-sub" id="boatLengthSub"></div>
-          <input type="range" min="0" max="4" step="1" id="boatLengthSlider" aria-label="Boat length">
-          <div class="tick-row" id="boatLengthTicks">
-            <span>Shore</span>
-            <span>Kayak</span>
-            <span>Tinny</span>
-            <span>Family boat</span>
-            <span>7m+</span>
-          </div>
-        </div>
-
-        <button type="button" class="action-btn" id="resetFormulaBtn">Reset to standard scoring</button>
-        <div class="gauge-note" id="resetFormulaStatus" style="margin:6px 0 0 0;"></div>
-
-      </div>
-    </details>
+    <!-- Risk & boat settings drawer removed from here (2026-12, Tod's call)
+         -- consolidated into .settings-card-toggle, its own row right after
+         the wind map/marine chart links near the top of the dashboard, now
+         also holding the three scoring-preference chips that used to be
+         .pref-pills under the cards. See that markup for the full history;
+         same #riskToleranceSlider/#boatLengthSlider/#resetFormulaBtn ids
+         and listeners as before, just relocated. -->
 
     <!-- Share a card or the app (2026-11, Tod's call: "theres a share under
          guides and a share under action... combine the two under actions")
@@ -1918,11 +1984,13 @@
 /* Regrouped 2026-09 (Tod's call) from the old distance-banded list into the
    place-based groups on #locationSelect above -- see the long comment
    there for the full reasoning (Mud/St Helena under Brisbane not Moreton
-   Island, Caboolture River and Pumicestone Passage under Bribie Island,
-   Fisherman's Island replacing the old Brisbane River preset, trimmed Reef
-   labels). distantGauge (narrow-passage tide caveat, see gaugeNote in
-   load()) stays on Bongaree and Pumicestone Passage -- same narrow-passage
-   water body as before, just renamed/regrouped. Woody Bay and Woorim don't
+   Island, Caboolture River and Gallagher Point (named "Pumicestone Passage"
+   until 2026-12 -- see the long comment above for why it was renamed)
+   under Bribie Island, Fisherman's Island replacing the old Brisbane River
+   preset, trimmed Reef labels). distantGauge (narrow-passage tide caveat,
+   see gaugeNote in load()) stays on Bongaree and Gallagher Point -- same
+   narrow-passage water body as before, just renamed/regrouped. Woody Bay
+   and Woorim don't
    get it: Woorim faces the open Coral Sea coast (Wikipedia: "bounded by
    the Coral Sea to the east"), and Woody Bay's exact water body wasn't
    confirmed either way, so it's left off rather than assumed. Coordinates:
@@ -1949,7 +2017,12 @@ const LOCATIONS = {
   woodybay:      { lat: -27.090059, lon: 153.205217, name: "Woody Bay", group: "Bribie Island", note: "Bribie Island bay-side spot." },
   woorim:        { lat: -27.0699, lon: 153.2034, name: "Woorim", group: "Bribie Island", note: "Bribie Island ocean-side surf beach." },
   caboolture:    { lat: -27.128,  lon: 153.063,  name: "Caboolture River", group: "Bribie Island", note: "River mouth near Beachmere/Deception Bay." },
-  pumicestone:   { lat: -27.015,  lon: 153.100,  name: "Pumicestone Passage", distantGauge: true, group: "Bribie Island", note: "Narrow passage between Bribie Island and the mainland." },
+  // Renamed from "Pumicestone Passage" to "Gallagher Point" (2026-12, Tod's
+  // call: "the GPS coordinates for pumicestone point are closest to
+  // Gallagher Point") -- same spot/coordinates, key left as "pumicestone"
+  // so a returning user's pinned location/localStorage selection still
+  // resolves correctly; only the display name and note changed.
+  pumicestone:   { lat: -27.015,  lon: 153.100,  name: "Gallagher Point", distantGauge: true, group: "Bribie Island", note: "A point within Pumicestone Passage, between Bribie Island and the mainland." },
   // Moreton Island
   bulwer:        { lat: -27.0786, lon: 153.3697, name: "Bulwer", group: "Moreton Island", note: "Moreton Island shoreline spot." },
   tangalooma:    { lat: -27.1630, lon: 153.3684, name: "Tangalooma", group: "Moreton Island", note: "Moreton Island shoreline spot, near the wrecks." },
@@ -2634,10 +2707,11 @@ const WIND_COMFORT_KMH = 20;
    which is what prompted anchoring both to something less arbitrary.
 
    2026-11 (Tod's call): boat length is now the "Boat length" slider in the
-   "Risk & boat settings" drawer, not a fixed 5m — see BOAT_LENGTH_KEY/
+   Settings panel (2026-12: moved from a standalone drawer into the
+   consolidated .settings-card-toggle), not a fixed 5m — see BOAT_LENGTH_KEY/
    BOAT_LENGTH_OPTIONS and waveCeilings() below. The slider defaults to index 3
-   ("Family boat", 5m), the exact value this used to be hardcoded to, so a user
-   who never opens the drawer sees these numbers completely unchanged. */
+   (5m), the exact value this used to be hardcoded to, so a user who never
+   opens Settings sees these numbers completely unchanged. */
 const GUST_COMFORT_KMH = 30; // gusts run naturally higher than sustained wind — a judgment-call default, adjustable
 const RAIN_COMFORT_MM = 1;
 
@@ -2684,7 +2758,7 @@ function waveCeilings() {
 }
 
 /* Risk tolerance (2026-11, Tod's call) -- the "Risk tolerance" slider in the
-   same "Risk & boat settings" drawer. Rescales the breakpoints inside
+   same Settings panel as Boat length. Rescales the breakpoints inside
    windPoints/wavePoints/the rain-scoring functions only — tide and pressure
    are deliberately untouched (Tod: "tide no change; wind changes; wave
    changes; pressure no change; rain changes" — tide/pressure are facts about
@@ -4576,26 +4650,30 @@ async function load() {
   document.getElementById("wavePrefToggle").checked = ignoreWaveHeight();
 })();
 
-/* Risk & boat settings drawer (2026-11, Tod's call) -- purely visual
-   updates (label text, active tick, the --pct CSS var that drives the
-   slider's filled-track gradient). Called on init and on every "input"
-   event while dragging, so the drawer gives live feedback without
-   re-fetching weather on every tick; the "change" listeners below (fired
-   once, on release) are what persist to localStorage and call load() to
-   actually re-score. */
+/* Settings card sliders -- purely visual updates (value text, active tick,
+   the --pct CSS var that drives the slider's filled-track gradient). Called
+   on init and on every "input" event while dragging, so the panel gives
+   live feedback without re-fetching weather on every tick; the "change"
+   listeners below (fired once, on release) are what persist to
+   localStorage and call load() to actually re-score.
+
+   Value text shows plain numbers/metres now (2026-12, Tod's call: "Risk
+   slider 1-5" / boat length ticks as "0 3 5 7 9m", though the actual m
+   values ended up staying at today's 0/2/3.5/5/7 -- see the tick-row
+   markup above) instead of RISK_TOLERANCE_LABELS'/BOAT_LENGTH_OPTIONS'
+   named steps ("Little kids"/"Family boat"/etc.). Those names stay defined
+   above purely as documentation for what each index means in comments
+   elsewhere -- they're just not shown in the UI any more. */
 function renderRiskToleranceUI(idx) {
   document.getElementById("riskToleranceSlider").style.setProperty("--pct", `${idx * 25}%`);
-  document.getElementById("riskToleranceValue").textContent = RISK_TOLERANCE_LABELS[idx];
+  document.getElementById("riskToleranceValue").textContent = String(idx + 1);
   document.querySelectorAll("#riskToleranceTicks span").forEach((el, i) => el.classList.toggle("active", i === idx));
 }
 function renderBoatLengthUI(idx) {
   document.getElementById("boatLengthSlider").style.setProperty("--pct", `${idx * 25}%`);
   const opt = BOAT_LENGTH_OPTIONS[idx];
-  document.getElementById("boatLengthValue").textContent = idx === 0 ? opt.label : `${opt.m} m — ${opt.label}`;
+  document.getElementById("boatLengthValue").textContent = `${opt.m}m`;
   document.querySelectorAll("#boatLengthTicks span").forEach((el, i) => el.classList.toggle("active", i === idx));
-  document.getElementById("boatLengthSub").textContent = idx === 0
-    ? "No wave-based safety cutoff applies. (Rock-fishing wash-off risk is a separate thing — not covered by this slider.)"
-    : "Sets the wave-height ceiling for a safe trip. Shore selects out of it entirely — wave height stays comfort-only, no safety cutoff.";
   // Surf chip (2026-11) isn't a separate stored flag -- it's just a shortcut
   // into Boat length = Shore, so its checked state always mirrors the
   // slider rather than being tracked independently.
@@ -4611,11 +4689,49 @@ function renderBoatLengthUI(idx) {
   renderBoatLengthUI(boatIdx);
 })();
 
+/* Tooltip ⓘ dots (2026-12, Tod's call: "use a tool tip for instructions"
+   for the sliders, then "add tool tips to the chips to explain how they
+   vary results" for the three pref-pill chips too) -- one shared handler
+   for every .info-dot on the page instead of five near-identical listeners.
+   Markup convention: a .info-dot button is always immediately followed by
+   its .tooltip-bubble sibling (see the Settings card markup above), so this
+   needs no per-button wiring beyond that.
+   stopPropagation/preventDefault matter here specifically for the three
+   chip buttons -- those sit inside a <label> (clicking anywhere in a
+   <label> normally activates its checkbox), and without stopping the
+   click there tapping ⓘ would also flip the checkbox underneath it.
+   Only one tooltip is ever open at a time; clicking anywhere else on the
+   page (including another ⓘ) closes whichever one is open. */
+(function initInfoTooltips() {
+  function closeAllTooltips() {
+    document.querySelectorAll(".info-dot.is-active").forEach((btn) => {
+      btn.classList.remove("is-active");
+      const bubble = btn.nextElementSibling;
+      if (bubble && bubble.classList.contains("tooltip-bubble")) bubble.style.display = "none";
+    });
+  }
+  document.querySelectorAll(".info-dot").forEach((btn) => {
+    const bubble = btn.nextElementSibling;
+    if (!bubble || !bubble.classList.contains("tooltip-bubble")) return;
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const wasOpen = btn.classList.contains("is-active");
+      closeAllTooltips();
+      if (!wasOpen) {
+        btn.classList.add("is-active");
+        bubble.style.display = "block";
+      }
+    });
+  });
+  document.addEventListener("click", closeAllTooltips);
+})();
+
 /* "Reset to standard scoring" (2026-11, Tod's call) -- puts every
    scoring-affecting preference back to its default in one tap: both
-   sliders (back to She'll be right / Family boat) AND the two pref-pill
-   checkboxes above the cards (Light rain helps bite / Sheltered), since
-   those change the formula too, not just the sliders in this drawer.
+   sliders (back to index 2 "3" / index 3 "5m") AND the Light rain helps
+   bite / I'm fishing sheltered chips, since those change the formula too,
+   not just the sliders in this same Settings panel.
    Deliberately leaves the pinned-locations list, last-viewed location and
    cached Best Spots data alone -- none of those affect scoring. */
 function resetFormulaToStandard() {
@@ -4640,8 +4756,9 @@ function resetFormulaToStandard() {
 // updatePreferencesSummary() removed (2026-11, Tod's call) -- it used to
 // keep the collapsed Preferences dropdown's <summary> line honest about
 // which preferences were active. That dropdown is gone; the two toggles
-// are now always-visible .pref-pills under the cards (see above
-// initRainPref/initWavePref), whose own CSS (.pref-pill:has(input:checked))
+// moved to always-visible .pref-pills under the cards, then (2026-12) into
+// the chip rows inside .settings-card-toggle (see above initRainPref/
+// initWavePref) -- either way, .pref-pill:has(input:checked)'s own CSS
 // shows the active state directly, with no JS needed for it.
 
 // GPS coordinates (2026-11, Tod's call: "could we do it by GPS
