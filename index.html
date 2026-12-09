@@ -1132,7 +1132,7 @@
       <summary>Conditions</summary>
       <div class="commentary">
         <details class="species-sub-toggle">
-          <summary>Wind — 25 pts</summary>
+          <summary>Wind — 30 pts</summary>
           <div class="commentary">
             <div class="kpi-item">Dawn and sunset wind speed are each scored, then averaged — calmer always scores higher here, since this check is about comfort and safety on the water, not the bite itself. Worth knowing: a bit of wind can actually help fishing — surface chop gives fish cover and confidence to feed, and windward shorelines collect bait ("find the bait, find the fish") — so a lower score here isn't necessarily a worse bite, just a rougher ride. Gusts are shown alongside for reference but aren't scored — the "safe until" note below can flag a gust spike separately. The Risk tolerance slider (in Settings, just under the wind map and marine chart links) stretches or tightens these breakpoints; it defaults to 3, which leaves them exactly as described here.</div>
           </div>
@@ -1146,9 +1146,9 @@
         </details>
 
         <details class="species-sub-toggle">
-          <summary>Tide — 28 pts</summary>
+          <summary>Tide — 30 pts</summary>
           <div class="commentary">
-            <div class="kpi-item">Up to 20 pts for a high/low turn near dawn or dusk (closer = more points), plus up to 8 bonus pts for a bigger tidal range that day — see Tide below for what each stage of that cycle actually means for where to fish. Source: modeled sea level including tides (Open-Meteo Marine API, ~8km resolution) — good for relative timing and range, not an official port tide table, and less accurate in narrow passages.</div>
+            <div class="kpi-item">Up to 21 pts for a high/low turn near dawn or dusk (closer = more points), plus up to 9 bonus pts for a bigger tidal range that day — see Tide below for what each stage of that cycle actually means for where to fish. Source: modeled sea level including tides (Open-Meteo Marine API, ~8km resolution) — good for relative timing and range, not an official port tide table, and less accurate in narrow passages.</div>
           </div>
         </details>
 
@@ -1160,16 +1160,16 @@
         </details>
 
         <details class="species-sub-toggle">
-          <summary>Pressure — 20 pts</summary>
+          <summary>Pressure — 10 pts</summary>
           <div class="commentary">
             <div class="kpi-item">Falling pressure (pre-frontal) scores highest, stable is next best, rising scores lower — falling pressure ahead of a front is widely described as a genuine hot-bite trigger, and a big swing either way tends to mean unpredictable behaviour. One caveat worth knowing: "stable" here means today's own trend, not the multi-day stable pattern (3+ days) some anglers treat as the real confidence signal — this check can't see further back than the current day's data. A very sharp drop (a front actively passing) scores low too, since the bite tends to shut down then.</div>
           </div>
         </details>
 
         <details class="species-sub-toggle">
-          <summary>Rain near dawn/dusk — 7 pts</summary>
+          <summary>Rain near dawn/dusk — 10 pts</summary>
           <div class="commentary">
-            <div class="kpi-item">Default: dry scores best (7 pts), rain scores worse. Check "Light rain helps bite" in Settings to switch to the other common angling view — light rain often helps the bite, only heavy rain scores low. Neither setting captures the finer detail some anglers use — overcast without rain can extend low-light feeding, dirty water pushes fish to rely on their lateral line over sight, and the edges where rain-dirtied water meets clean can turn into ambush zones after the rain itself has passed — this check only ever reads dry-vs-rain at that moment, not what the rain left behind. The Risk tolerance slider (in Settings, just under the wind map and marine chart links) stretches or tightens the mm thresholds either mode uses; it defaults to 3, which leaves them exactly as described here.</div>
+            <div class="kpi-item">Default: dry scores best (10 pts), rain scores worse. Check "Light rain helps bite" in Settings to switch to the other common angling view — light rain often helps the bite, only heavy rain scores low. Neither setting captures the finer detail some anglers use — overcast without rain can extend low-light feeding, dirty water pushes fish to rely on their lateral line over sight, and the edges where rain-dirtied water meets clean can turn into ambush zones after the rain itself has passed — this check only ever reads dry-vs-rain at that moment, not what the rain left behind. The Risk tolerance slider (in Settings, just under the wind map and marine chart links) stretches or tightens the mm thresholds either mode uses; it defaults to 3, which leaves them exactly as described here.</div>
           </div>
         </details>
 
@@ -3147,8 +3147,15 @@ function currentTidePhaseKey(qldPoints) {
   return keys[3];
 }
 
-/* Tide scoring: up to 20 pts for timing near dawn/dusk (gradated, not all-or-nothing),
-   plus up to 8 bonus pts for a bigger tidal range that day. Max 28. */
+/* Tide scoring: up to 21 pts for timing near dawn/dusk (gradated, not all-or-nothing),
+   plus up to 9 bonus pts for a bigger tidal range that day. Max 30.
+   Rescaled 2026-12 (Tod's call) from a 28-pt ceiling (20 timing + 8 range)
+   to 30, ×30/28 throughout -- same proportional split as before (timing
+   still ~70% of this check's weight, range ~30%), just scaled up as part
+   of the reweighting that dropped Pressure 20->10: Tide has the strongest
+   real evidence behind it of any of the five checks, so it absorbed the
+   largest share of the points Pressure gave up. See windPoints above for
+   the full new-total breakdown. */
 function tideNearSun(weather, qldPoints, dayOffset) {
   const dayStr = weather?.daily?.time?.[dayOffset];
   const sunrise = weather?.daily?.sunrise?.[dayOffset];
@@ -3195,16 +3202,16 @@ function tideNearSun(weather, qldPoints, dayOffset) {
 
   let timingScore = 0;
   if (best) {
-    if (best.diff <= 30) timingScore = 20;
-    else if (best.diff <= 60) timingScore = 16;
-    else if (best.diff <= 90) timingScore = 10;
+    if (best.diff <= 30) timingScore = 21;
+    else if (best.diff <= 60) timingScore = 17;
+    else if (best.diff <= 90) timingScore = 11;
     else if (best.diff <= 120) timingScore = 5;
     else timingScore = 0;
   }
 
   const heights = dayPts.map(p => p.height);
   const range = Math.max(...heights) - Math.min(...heights);
-  const rangeBonus = Math.round(Math.min(8, Math.max(0, (range / 2.0) * 8)));
+  const rangeBonus = Math.round(Math.min(9, Math.max(0, (range / 2.0) * 9)));
   const points = timingScore + rangeBonus;
 
   const label = (best && timingScore > 0)
@@ -3254,7 +3261,15 @@ function ignoreWaveHeight() {
    fishing in the rain" as a personal preference, regardless of what folklore says
    about the bite. "Dry" thresholds scaled by riskMultiplier() (2026-11) -- at the
    default "She'll be right" tolerance that's ×1, so these read exactly as 1mm/2mm,
-   unchanged from before the Risk tolerance slider existed. */
+   unchanged from before the Risk tolerance slider existed.
+
+   Weight raised 7->10 (2026-12, Tod's call) -- part of the same reweighting
+   that dropped Pressure 20->10: Rain and Pressure are both folklore-based
+   checks the app's own commentary already hedges as unsettled, so they're
+   now matched at equal weight instead of Pressure outweighing Rain 3-to-1
+   despite neither having better evidence than the other. Score values
+   below ×10/7 throughout, same shape. See windPoints above for the full
+   new-total breakdown. */
 function rainScoreAvoid(rainDawn, rainDusk, dailyTotal) {
   const rm = riskMultiplier();
   const dawnDry = (rainDawn ?? 0) < 1 * rm;
@@ -3264,21 +3279,22 @@ function rainScoreAvoid(rainDawn, rainDusk, dailyTotal) {
 
   if (dawnDry && duskDry) {
     if (!middayRain) {
-      return { score: 7, label: "Dawn & dusk dry", valid: true, blurb: "dry at both dawn and dusk" };
+      return { score: 10, label: "Dawn & dusk dry", valid: true, blurb: "dry at both dawn and dusk" };
     }
     // Midday-rain deduction (2026-11, Tod's call: "the point maximums dont
     // add to 100" led here -- dawn/dusk is all this used to score, so a day
     // with a serious downpour sitting between them still came out a clean
-    // 7/7). First pass only cost 1-3 pts, floor-capped at 4/7 to match the
-    // dawn-or-dusk-wet tier -- Tod: "its not aggressive enough". This
-    // version has no such floor: enough midday rain on its own zeroes the
-    // Rain line out completely, same as rain sitting on both dawn AND dusk.
+    // 7/7 at the time). First pass only cost 1-3 pts, floor-capped at 4/7
+    // to match the dawn-or-dusk-wet tier -- Tod: "its not aggressive
+    // enough". This version has no such floor: enough midday rain on its
+    // own zeroes the Rain line out completely, same as rain sitting on
+    // both dawn AND dusk.
     let score, blurb;
     if (dailyTotal < 10) {
-      score = 4;
+      score = 6;
       blurb = `dry at dawn and dusk, though ~${dailyTotal.toFixed(0)}mm is expected through the middle of the day`;
     } else if (dailyTotal < 20) {
-      score = 2;
+      score = 3;
       blurb = `dry at dawn and dusk, though a solid ~${dailyTotal.toFixed(0)}mm soaking is expected through the middle of the day`;
     } else {
       score = 0;
@@ -3288,7 +3304,7 @@ function rainScoreAvoid(rainDawn, rainDusk, dailyTotal) {
   }
   if (dawnDry || duskDry) {
     const wet = dawnDry ? "dusk" : "dawn";
-    return { score: 4, label: `Rain at ${wet} only`, valid: true, blurb: `rain likely at ${wet}` };
+    return { score: 6, label: `Rain at ${wet} only`, valid: true, blurb: `rain likely at ${wet}` };
   }
   return { score: 0, label: "Rain at dawn & dusk", valid: true, blurb: "rain likely at both dawn and dusk" };
 }
@@ -3296,13 +3312,14 @@ function rainScoreAvoid(rainDawn, rainDusk, dailyTotal) {
 /* Alternate mode: light rain scores as well as (or better than) dry, since several
    angling sources report light rain often improves the bite (breaks surface glare,
    washes food in); heavy rain still scores low (safety, murky water). Opt-in only —
-   the default stays "avoid rain" above. */
+   the default stays "avoid rain" above. Score values ×10/7 throughout (2026-12),
+   same reweighting as rainScoreAvoid above. */
 function rainTierFolklore(mm) {
   if (mm == null) return null;
   const rm = riskMultiplier(); // same ×1-at-default scaling as rainScoreAvoid above
-  if (mm < 1 * rm) return { score: 6, tier: "dry" };
-  if (mm < 4 * rm) return { score: 7, tier: "light rain — can help the bite" };
-  if (mm < 10 * rm) return { score: 3, tier: "moderate rain" };
+  if (mm < 1 * rm) return { score: 9, tier: "dry" };
+  if (mm < 4 * rm) return { score: 10, tier: "light rain — can help the bite" };
+  if (mm < 10 * rm) return { score: 4, tier: "moderate rain" };
   return { score: 0, tier: "heavy rain" };
 }
 function rainScoreFolklore(rainDawn, rainDusk) {
@@ -3351,17 +3368,26 @@ function dayLooksRainy(weather, dayOffset) {
   return false;
 }
 
-/* Wind: tiered 0-25, applied separately to dawn and dusk then averaged.
+/* Wind: tiered 0-30, applied separately to dawn and dusk then averaged.
    Breakpoints scaled by riskMultiplier() (2026-11) -- at the default "She'll
    be right" tolerance that's ×1, so these read exactly as they did before
-   the Risk tolerance slider existed (8/12/16/20/25 unchanged). */
+   the Risk tolerance slider existed (8/12/16/20/25 km/h breakpoints
+   unchanged -- only the point VALUES below changed).
+   Score values rescaled 2026-12 (Tod's call, after discussing how certain
+   the Pressure/Rain folklore checks really are) from a 25-pt ceiling to 30,
+   ×1.2 throughout -- part of the same reweighting that dropped Pressure
+   20->10 and raised Rain 7->10: Wind's weight is partly justified by
+   comfort/safety rather than a bite-prediction claim, so it (and Tide,
+   see tideNearSun below) absorbed the points Pressure gave up instead of
+   Rain, which shares Pressure's weak evidence base. New total: Wind 30 +
+   Tide 30 + Wave height 20 + Pressure 10 + Rain 10 = 100. */
 function windPoints(speed) {
   const rm = riskMultiplier();
-  if (speed < 8 * rm)  return { score: 25, tier: "ideal" };
-  if (speed < 12 * rm) return { score: 20, tier: "ideal" };
-  if (speed < 16 * rm) return { score: 14, tier: "moderate" };
-  if (speed < 20 * rm) return { score: 8,  tier: "moderate" };
-  if (speed < 25 * rm) return { score: 3,  tier: "strong" };
+  if (speed < 8 * rm)  return { score: 30, tier: "ideal" };
+  if (speed < 12 * rm) return { score: 24, tier: "ideal" };
+  if (speed < 16 * rm) return { score: 17, tier: "moderate" };
+  if (speed < 20 * rm) return { score: 10, tier: "moderate" };
+  if (speed < 25 * rm) return { score: 4,  tier: "strong" };
   return { score: 0, tier: "strong" };
 }
 
@@ -3429,18 +3455,28 @@ const CAPE_STORM_THRESHOLD = 1000;
    bite down; and pressure rising back up afterward — especially rapidly — is
    commonly the toughest window ("post-frontal lockjaw"). This is angling folk
    wisdom rather than settled science, and effects vary by species/location, but
-   it's the dominant heuristic anglers actually use — so it drives the scoring here. */
+   it's the dominant heuristic anglers actually use — so it drives the scoring here.
+
+   Weight halved 20->10 (2026-12, Tod's call, after we discussed how thin the
+   actual evidence is: a 2014 controlled study found no significant effect
+   of pressure trend on feeding, and the physics argument -- a weather
+   front's pressure swing is small next to what a fish's own depth changes
+   already do to it -- makes a direct mechanism implausible). Previously
+   scored on equal footing with Wave height despite resting entirely on
+   this same folklore; now matched to Rain (also folklore-based, also 10)
+   instead. Tier values below ×0.5 throughout, same shape. See windPoints
+   above for the full new-total breakdown. */
 function pressurePoints(pDiff, pAbs) {
   let score = 0;
   let label = "";
-  if (pDiff <= -4) { score = 2; label = "Sharp pressure drop"; }
-  else if (pDiff < -1) { score = 20; label = "Pressure falling"; }
-  else if (pDiff <= 1) { score = 14; label = "Pressure stable"; }
-  else if (pDiff < 4) { score = 8; label = "Pressure rising"; }
-  else { score = 4; label = "Sharp pressure rise"; }
+  if (pDiff <= -4) { score = 1; label = "Sharp pressure drop"; }
+  else if (pDiff < -1) { score = 10; label = "Pressure falling"; }
+  else if (pDiff <= 1) { score = 7;  label = "Pressure stable"; }
+  else if (pDiff < 4) { score = 4;  label = "Pressure rising"; }
+  else { score = 2; label = "Sharp pressure rise"; }
 
-  if (pAbs < 1010) score = Math.max(0, score - 2);
-  score = Math.min(20, Math.max(0, score));
+  if (pAbs < 1010) score = Math.max(0, score - 1);
+  score = Math.min(10, Math.max(0, score));
   return { score, label };
 }
 
@@ -3547,7 +3583,7 @@ function computeDayScore(weather, marine, qldPoints, dayOffset, locationGroup) {
 
   let windCheck;
   if (windDawnRaw == null && windDuskRaw == null) {
-    windCheck = { name: "Wind (no data)", pass: false, score: 0, maxScore: 25, valid: false, icon: "💨", blurb: null, dawn: null, dusk: null };
+    windCheck = { name: "Wind (no data)", pass: false, score: 0, maxScore: 30, valid: false, icon: "💨", blurb: null, dawn: null, dusk: null };
   } else {
     const parts = [];
     let sum = 0, count = 0;
@@ -3586,7 +3622,7 @@ function computeDayScore(weather, marine, qldPoints, dayOffset, locationGroup) {
     const gustPeak = getDayMaxHourly(weather, dayOffset, "wind_gusts_10m");
     if (gustPeak != null) windBlurb += `. Peak gust today: ${gustPeak.toFixed(0)}km/h`;
 
-    windCheck = { name: parts.join(" · "), pass: avgScore > 0, score: avgScore, maxScore: 25, valid: true, icon: "💨", blurb: windBlurb, dawn: dawnInfo, dusk: duskInfo };
+    windCheck = { name: parts.join(" · "), pass: avgScore > 0, score: avgScore, maxScore: 30, valid: true, icon: "💨", blurb: windBlurb, dawn: dawnInfo, dusk: duskInfo };
   }
 
   // WAVE — dawn and dusk scored separately, then averaged, same as wind above.
@@ -3658,7 +3694,7 @@ function computeDayScore(weather, marine, qldPoints, dayOffset, locationGroup) {
 
   // TIDE
   const tideResult = tideNearSun(weather, qldPoints, dayOffset);
-  const tideCheck = { name: tideResult.label, pass: tideResult.pass, score: tideResult.points, maxScore: 28, valid: tideResult.valid, icon: "🕐", blurb: tideResult.blurb || null };
+  const tideCheck = { name: tideResult.label, pass: tideResult.pass, score: tideResult.points, maxScore: 30, valid: tideResult.valid, icon: "🕐", blurb: tideResult.blurb || null };
 
   // Best window to fish: whichever of dawn/sunset has calmer wind, noting if the tide agrees
   let bestWindow = null;
@@ -3679,7 +3715,7 @@ function computeDayScore(weather, marine, qldPoints, dayOffset, locationGroup) {
   const pPrev = (pPrevIdx !== null && pPrevIdx >= 0) ? weather.hourly.surface_pressure?.[pPrevIdx] : null;
   let pressCheck;
   if (pNow == null || pPrev == null) {
-    pressCheck = { name: "Pressure (no data)", pass: false, score: 0, maxScore: 20, valid: false, icon: "📈", blurb: null };
+    pressCheck = { name: "Pressure (no data)", pass: false, score: 0, maxScore: 10, valid: false, icon: "📈", blurb: null };
   } else {
     const pDiff = pNow - pPrev;
     const p = pressurePoints(pDiff, pNow);
@@ -3700,12 +3736,12 @@ function computeDayScore(weather, marine, qldPoints, dayOffset, locationGroup) {
       ? "barely moved since dawn"
       : `${pDiff < 0 ? "down" : "up"} ${Math.abs(pDiff).toFixed(0)}hPa since dawn`;
     const pressBlurb = `${pp.trend} (${pNow.toFixed(0)}hPa, ${pDeltaPhrase})${pp.effect ? `, ${pp.effect}` : ""}`;
-    pressCheck = { name: p.label, pass: p.score > 0, score: p.score, maxScore: 20, valid: true, icon: "📈", blurb: pressBlurb };
+    pressCheck = { name: p.label, pass: p.score > 0, score: p.score, maxScore: 10, valid: true, icon: "📈", blurb: pressBlurb };
   }
 
   // RAIN
   const rainInfo = rainAtDawnDusk(weather, dayOffset);
-  const rainCheck = { name: rainInfo.label, pass: rainInfo.score > 0, score: rainInfo.score, maxScore: 7, valid: rainInfo.valid, icon: "🌧️", blurb: rainInfo.valid ? rainInfo.blurb : null };
+  const rainCheck = { name: rainInfo.label, pass: rainInfo.score > 0, score: rainInfo.score, maxScore: 10, valid: rainInfo.valid, icon: "🌧️", blurb: rainInfo.valid ? rainInfo.blurb : null };
 
   const checks = [windCheck, waveCheck, tideCheck, pressCheck, rainCheck];
 
@@ -3715,7 +3751,7 @@ function computeDayScore(weather, marine, qldPoints, dayOffset, locationGroup) {
   let status = rawMax === 0 ? "NO-DATA" : (score >= 70 ? "GO" : score >= 40 ? "MAYBE" : "NO-GO");
 
   // RAIN STATUS CAP (2026-11, Tod's call: "a 30mm day is a no go" / "make
-  // the cap 15mm") -- Rain is only 7 of the 100 points, so a heavy-rain day
+  // the cap 15mm") -- Rain is only 10 of the 100 points, so a heavy-rain day
   // can still average out to a high score on great wind/wave/tide/pressure
   // alone; the point loss on the Rain line by itself can't guarantee the
   // status reflects it. This caps the status directly instead, independent
