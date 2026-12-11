@@ -1045,6 +1045,11 @@
           <div class="tooltip-bubble">Drops Wave height out of the score entirely instead of scoring it against the open-bay ceiling — the rest of the checks share the full 100 points. Use this for a creek, river, or other spot swell doesn't reach.</div>
         </label>
         <label class="pref-pill">
+          <span class="pref-pill-main"><input type="checkbox" id="bitePrefToggle">Ignore bite, I'm just cruising</span>
+          <button class="info-dot" type="button" aria-label="What this does">i</button>
+          <div class="tooltip-bubble">Drops Tide and Pressure out of the score entirely — Wind, Wave height and Rain share the full 100 points instead. Use this when you don't care whether the fish are biting. Also switches Rain back to its plain "dry is nicer" reading, ignoring Light rain helps bite. Tide times still show up top — just not scored.</div>
+        </label>
+        <label class="pref-pill">
           <span class="pref-pill-main"><input type="checkbox" id="surfToggle">I'm fishing surf</span>
           <button class="info-dot" type="button" aria-label="What this does">i</button>
           <div class="tooltip-bubble">Shortcut for the Boat length slider below: turning this on sets it to 0m (Shore), so the wave-height safety ceiling no longer applies. Turning it off resets Boat length to 5m.</div>
@@ -1148,7 +1153,7 @@
         <details class="species-sub-toggle">
           <summary>Tide — 30 pts</summary>
           <div class="commentary">
-            <div class="kpi-item">Up to 21 pts for a high/low turn near dawn or dusk (closer = more points), plus up to 9 bonus pts for a bigger tidal range that day — see Tide below for what each stage of that cycle actually means for where to fish. Source: modeled sea level including tides (Open-Meteo Marine API, ~8km resolution) — good for relative timing and range, not an official port tide table, and less accurate in narrow passages.</div>
+            <div class="kpi-item">Up to 21 pts for a high/low turn near dawn or dusk (closer = more points), plus up to 9 bonus pts for a bigger tidal range that day — see Tide below for what each stage of that cycle actually means for where to fish. Source: modeled sea level including tides (Open-Meteo Marine API, ~8km resolution) — good for relative timing and range, not an official port tide table, and less accurate in narrow passages. Only matters for bite timing, not for you — check "Ignore bite, I'm just cruising" in Settings to drop it from the score (the tide times up top still show either way).</div>
           </div>
         </details>
 
@@ -1162,14 +1167,14 @@
         <details class="species-sub-toggle">
           <summary>Pressure — 10 pts</summary>
           <div class="commentary">
-            <div class="kpi-item">Falling pressure (pre-frontal) scores highest, stable is next best, rising scores lower — falling pressure ahead of a front is widely described as a genuine hot-bite trigger, and a big swing either way tends to mean unpredictable behaviour. One caveat worth knowing: "stable" here means today's own trend, not the multi-day stable pattern (3+ days) some anglers treat as the real confidence signal — this check can't see further back than the current day's data. A very sharp drop (a front actively passing) scores low too, since the bite tends to shut down then.</div>
+            <div class="kpi-item">Falling pressure (pre-frontal) scores highest, stable is next best, rising scores lower — falling pressure ahead of a front is widely described as a genuine hot-bite trigger, and a big swing either way tends to mean unpredictable behaviour. One caveat worth knowing: "stable" here means today's own trend, not the multi-day stable pattern (3+ days) some anglers treat as the real confidence signal — this check can't see further back than the current day's data. A very sharp drop (a front actively passing) scores low too, since the bite tends to shut down then. Only matters for bite, not for you — check "Ignore bite, I'm just cruising" in Settings to drop it from the score.</div>
           </div>
         </details>
 
         <details class="species-sub-toggle">
           <summary>Rain near dawn/dusk — 10 pts</summary>
           <div class="commentary">
-            <div class="kpi-item">Default: dry scores best (10 pts), rain scores worse. Check "Light rain helps bite" in Settings to switch to the other common angling view — light rain often helps the bite, only heavy rain scores low. Neither setting captures the finer detail some anglers use — overcast without rain can extend low-light feeding, dirty water pushes fish to rely on their lateral line over sight, and the edges where rain-dirtied water meets clean can turn into ambush zones after the rain itself has passed — this check only ever reads dry-vs-rain at that moment, not what the rain left behind. The Risk tolerance slider (in Settings, just under the wind map and marine chart links) stretches or tightens the mm thresholds either mode uses; it defaults to 3, which leaves them exactly as described here.</div>
+            <div class="kpi-item">Default: dry scores best (10 pts), rain scores worse. Check "Light rain helps bite" in Settings to switch to the other common angling view — light rain often helps the bite, only heavy rain scores low ("Ignore bite, I'm just cruising" overrides this back to plain dry-is-nicer, since it isn't about the bite). Neither setting captures the finer detail some anglers use — overcast without rain can extend low-light feeding, dirty water pushes fish to rely on their lateral line over sight, and the edges where rain-dirtied water meets clean can turn into ambush zones after the rain itself has passed — this check only ever reads dry-vs-rain at that moment, not what the rain left behind. The Risk tolerance slider (in Settings, just under the wind map and marine chart links) stretches or tightens the mm thresholds either mode uses; it defaults to 3, which leaves them exactly as described here.</div>
           </div>
         </details>
 
@@ -3257,6 +3262,22 @@ function ignoreWaveHeight() {
   try { return localStorage.getItem(WAVE_PREF_KEY) === "1"; } catch (e) { return false; }
 }
 
+/* "Ignore bite, I'm just cruising" (2026-12, Tod's call) -- drops Tide and
+   Pressure out of the score entirely, same mechanism ignoreWaveHeight()
+   already uses for "I'm fishing sheltered": the rest of the checks
+   (Wind + Wave height + Rain, the "boating" subset -- see bandFor above)
+   share the full 100 points instead. Also forces Rain back to its plain
+   "dry is nicer" reading regardless of the Light-rain-helps-bite toggle,
+   since caring whether rain helps the bite doesn't make sense once bite
+   isn't being scored at all (see rainAtDawnDusk below). Tide *times* in
+   the card header (tideTimes/tideAgrees/bestWindow, all read from
+   tideResult directly, not from tideCheck) are untouched -- still useful
+   for navigation even when bite isn't being scored. */
+const BITE_PREF_KEY = "fishGoNoGo.ignoreBite";
+function ignoreBite() {
+  try { return localStorage.getItem(BITE_PREF_KEY) === "1"; } catch (e) { return false; }
+}
+
 /* Default mode: dry scores best, any rain scores worse. Matches "I don't like
    fishing in the rain" as a personal preference, regardless of what folklore says
    about the bite. "Dry" thresholds scaled by riskMultiplier() (2026-11) -- at the
@@ -3347,7 +3368,10 @@ function rainAtDawnDusk(weather, dayOffset) {
     return { score: 0, label: "Rain (no data)", valid: false, blurb: null };
   }
 
-  return prefersLightRain()
+  // "Ignore bite" overrides Light-rain-helps-bite back to the plain
+  // dry-is-nicer reading -- a folklore bite trigger isn't relevant once
+  // bite isn't being scored at all (2026-12, Tod's call).
+  return (prefersLightRain() && !ignoreBite())
     ? rainScoreFolklore(rainDawn, rainDusk)
     : rainScoreAvoid(rainDawn, rainDusk, dailyTotal);
 }
@@ -3694,7 +3718,9 @@ function computeDayScore(weather, marine, qldPoints, dayOffset, locationGroup) {
 
   // TIDE
   const tideResult = tideNearSun(weather, qldPoints, dayOffset);
-  const tideCheck = { name: tideResult.label, pass: tideResult.pass, score: tideResult.points, maxScore: 30, valid: tideResult.valid, icon: "🕐", blurb: tideResult.blurb || null };
+  const tideCheck = ignoreBite()
+    ? { name: "Tide", pass: false, score: 0, maxScore: 30, valid: false, icon: "🕐", blurb: null, unavailableText: "ignored — not scoring bite" }
+    : { name: tideResult.label, pass: tideResult.pass, score: tideResult.points, maxScore: 30, valid: tideResult.valid, icon: "🕐", blurb: tideResult.blurb || null };
 
   // Best window to fish: whichever of dawn/sunset has calmer wind, noting if the tide agrees
   let bestWindow = null;
@@ -3714,7 +3740,9 @@ function computeDayScore(weather, marine, qldPoints, dayOffset, locationGroup) {
   const pNow = dawnIdx !== null ? weather.hourly.surface_pressure?.[dawnIdx] : null;
   const pPrev = (pPrevIdx !== null && pPrevIdx >= 0) ? weather.hourly.surface_pressure?.[pPrevIdx] : null;
   let pressCheck;
-  if (pNow == null || pPrev == null) {
+  if (ignoreBite()) {
+    pressCheck = { name: "Pressure", pass: false, score: 0, maxScore: 10, valid: false, icon: "📈", blurb: null, unavailableText: "ignored — not scoring bite" };
+  } else if (pNow == null || pPrev == null) {
     pressCheck = { name: "Pressure (no data)", pass: false, score: 0, maxScore: 10, valid: false, icon: "📈", blurb: null };
   } else {
     const pDiff = pNow - pPrev;
@@ -4282,7 +4310,11 @@ function markerLine(icon, label, check, extraText) {
    add to 100" -- Tod's call: this is why -- the top score is still a
    percentage of whatever had data, same as always, but a line with no
    visible explanation for its missing points reads as the numbers not
-   adding up). */
+   adding up). "Ignore bite" (2026-12) also makes pressCheck invalid, but
+   for a different reason than missing data -- pressCheck.unavailableText
+   carries which one applies, same field markerLine() already reads for
+   every other check, so this line stays honest about *why* instead of
+   always blaming missing data. */
 function buildBiteLine(pressCheck, moonData, sunRiseMin, sunSetMin) {
   const sentences = [];
   let pts = "";
@@ -4290,7 +4322,7 @@ function buildBiteLine(pressCheck, moonData, sunRiseMin, sunSetMin) {
     pts = `<span class="m-pts">${pressCheck.score}/${pressCheck.maxScore}</span>`;
     if (pressCheck.blurb) sentences.push(`${capitalize(pressCheck.blurb)}.`);
   } else {
-    sentences.push("No pressure data for today yet.");
+    sentences.push(capitalize(pressCheck.unavailableText || "no pressure data for today yet") + ".");
   }
   // Water temp removed (2026-11, Tod's call: "I'm not convinced I will use
   // it") -- used to add a sentence here via waterTempNote(marine,
@@ -4686,6 +4718,10 @@ async function load() {
   document.getElementById("wavePrefToggle").checked = ignoreWaveHeight();
 })();
 
+(function initBitePref() {
+  document.getElementById("bitePrefToggle").checked = ignoreBite();
+})();
+
 /* Settings card sliders -- purely visual updates (value text, active tick,
    the --pct CSS var that drives the slider's filled-track gradient). Called
    on init and on every "input" event while dragging, so the panel gives
@@ -4766,8 +4802,8 @@ function renderBoatLengthUI(idx) {
 /* "Reset to standard scoring" (2026-11, Tod's call) -- puts every
    scoring-affecting preference back to its default in one tap: both
    sliders (back to index 2 "3" / index 3 "5m") AND the Light rain helps
-   bite / I'm fishing sheltered chips, since those change the formula too,
-   not just the sliders in this same Settings panel.
+   bite / I'm fishing sheltered / Ignore bite chips, since those change
+   the formula too, not just the sliders in this same Settings panel.
    Deliberately leaves the pinned-locations list, last-viewed location and
    cached Best Spots data alone -- none of those affect scoring. */
 function resetFormulaToStandard() {
@@ -4776,6 +4812,7 @@ function resetFormulaToStandard() {
     localStorage.setItem(BOAT_LENGTH_KEY, String(BOAT_LENGTH_DEFAULT_INDEX));
     localStorage.setItem(RAIN_PREF_KEY, "0");
     localStorage.setItem(WAVE_PREF_KEY, "0");
+    localStorage.setItem(BITE_PREF_KEY, "0");
   } catch (err) { /* ignore */ }
 
   document.getElementById("riskToleranceSlider").value = RISK_TOLERANCE_DEFAULT_INDEX;
@@ -4784,6 +4821,7 @@ function resetFormulaToStandard() {
   renderBoatLengthUI(BOAT_LENGTH_DEFAULT_INDEX);
   document.getElementById("rainPrefToggle").checked = false;
   document.getElementById("wavePrefToggle").checked = false;
+  document.getElementById("bitePrefToggle").checked = false;
 
   document.getElementById("resetFormulaStatus").textContent = "Reset to standard scoring.";
   load();
@@ -4967,6 +5005,10 @@ document.getElementById("rainPrefToggle").addEventListener("change", (e) => {
 });
 document.getElementById("wavePrefToggle").addEventListener("change", (e) => {
   try { localStorage.setItem(WAVE_PREF_KEY, e.target.checked ? "1" : "0"); } catch (err) { /* ignore */ }
+  load();
+});
+document.getElementById("bitePrefToggle").addEventListener("change", (e) => {
+  try { localStorage.setItem(BITE_PREF_KEY, e.target.checked ? "1" : "0"); } catch (err) { /* ignore */ }
   load();
 });
 document.getElementById("riskToleranceSlider").addEventListener("input", (e) => {
