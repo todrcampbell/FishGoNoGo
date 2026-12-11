@@ -4332,7 +4332,13 @@ function buildBiteLine(pressCheck, moonData, sunRiseMin, sunSetMin) {
   // neither) -- previously this always printed "dawn/dusk" regardless of
   // which one matched (Tod's feedback, 2026-09). Named explicitly when there
   // is a match, left out entirely when there isn't, rather than guessing.
-  const majors = buildBiteWindows(moonData).filter(w => w.label.startsWith("Major"));
+  // Suppressed entirely under "Ignore bite" (2026-12, found via a screenshot
+  // Tod sent showing this sentence still appearing: "see the bite commentary
+  // still appears when the setting for just cruising is on") -- missing
+  // pressure data alone doesn't suppress it (the bite window still has
+  // something to say, see doc comment above), but "I don't care about the
+  // bite" should mean exactly that, not just the pressure score going quiet.
+  const majors = ignoreBite() ? [] : buildBiteWindows(moonData).filter(w => w.label.startsWith("Major"));
   const majorsWithAlign = majors.map(w => ({ ...w, align: alignsWithDawnDusk(w.centerMin, sunRiseMin, sunSetMin) }));
   if (majorsWithAlign.length) {
     const aligned = majorsWithAlign.find(w => w.align);
